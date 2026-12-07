@@ -36,3 +36,34 @@ ai-dotfiles/
 | 플러그인 | 상태 | 설명 |
 | --- | --- | --- |
 | `agent-org` | 작성 중 | 리드 세션·작업 세션·검토 라인으로 구성한 멀티 세션 운영 키트 |
+
+## agent-org
+
+설계와 결정 근거는 [docs/agent-org-design.md](docs/agent-org-design.md)에 있다.
+
+### CTO 리뷰어 (`agent-org:cto-reviewer`)
+
+기술 관점의 중립 판정 에이전트다. `Read, Grep, Glob`만 쓰고, 판정(승인 / 조건부 승인 / 반려)과 근거만 낸다.
+git 명령을 직접 실행하지 못하므로, 호출하기 전에 아래 스크립트로 검토 자료를 만들어 넘긴다.
+
+```bash
+# 1. 검토 자료 만들기 (플러그인의 bin/은 Bash 도구의 PATH에 들어간다)
+agent-org-review-pack --base main --head feature/x --pr 12 --log test.log
+# → <레포 루트>/.agent-org/review/
+
+# 2. 리뷰어 호출: 검토 시점과 자료 경로만 넘긴다. 호출자의 판단은 넣지 않는다.
+#    검토 시점: 통합
+#    검토 자료 경로: <레포 루트>/.agent-org/review/
+```
+
+| 옵션 | 내용 |
+| --- | --- |
+| `--base <ref>` | 비교 기준. 필수 |
+| `--head <ref>` | 검토 대상. 생략하면 기획 시점으로 보고 diff 없이 base 히스토리만 담는다 |
+| `--pr <번호>` | PR 제목·본문 (gh 필요) |
+| `--doc <경로>` | 기획서 등 대상 문서 |
+| `--log <경로>` | 테스트·빌드 로그. 여러 번 줄 수 있다 |
+
+- 자료는 `.agent-org/review/` 한 곳에 저장하고, 실행할 때마다 덮어쓴다. `.agent-org/`는 스스로 git에서 무시되므로 레포의 `.gitignore`를 고칠 필요가 없다.
+- 커밋된 내용만 담는다.
+- 한 체크아웃에서 검토는 한 번에 하나만 돌린다.
