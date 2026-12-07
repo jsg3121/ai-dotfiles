@@ -326,15 +326,15 @@ tools: Read, Grep, Glob
 
 ### 현재 상태 (2026-12-07)
 
-- 로컬 `main`: `05b410c chore: 저장소 초기화` (파일 없는 커밋). **아직 push하지 않았다.**
-- 로컬 `feature/scaffold`: 마켓플레이스·플러그인 뼈대, README, 이 설계 문서. **아직 push하지 않았다.**
-- 원격 저장소 `jsg3121/ai-dotfiles`: 공개, 비어 있음.
+- 원격 저장소 `jsg3121/ai-dotfiles`: 공개.
+- `main`: `05b410c chore: 저장소 초기화` (파일 없는 커밋). 원격에 push했다.
+- `feature/scaffold`: 마켓플레이스·플러그인 뼈대, README, 이 설계 문서. 원격에 push했고, main 대상 PR을 열었다. 머지는 사용자가 한다.
+- 매니페스트 검증: `claude plugin validate .`와 `claude plugin validate ./plugins/agent-org` 모두 통과했다. LICENSE·아이콘 경고는 공식 디렉터리 등록용이라 무시한다.
 
 ### 다음 할 일
 
-1. `git push -u origin main` (파일 없는 초기 커밋)
-2. `git push -u origin feature/scaffold` → main 대상 PR 생성 → 사용자 머지
-3. 로드맵 1단계 착수: CTO 리뷰어 + 증거 묶음 스크립트. 구성안을 먼저 제안한다.
+1. `feature/scaffold` PR 머지 (사용자)
+2. 로드맵 1단계 착수: CTO 리뷰어 + 증거 묶음 스크립트. 새 브랜치에서 진행하고, 구성안을 먼저 제안한다.
 
 ### 로드맵
 
