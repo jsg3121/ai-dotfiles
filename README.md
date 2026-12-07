@@ -98,7 +98,8 @@ claude -p --settings <이 저장소>/plugins/agent-org/settings/web-docs.json ".
 
 - 서브에이전트의 도구 호출에도 적용된다.
 - 차단 메시지에 교정 명령이 함께 나온다. 우회하지 말고 안내대로 브랜치를 정상화한다.
-- jq가 필요하다. jq가 없거나 프로필이 깨졌으면 차단한다.
+- jq와 Claude Code v2.1.295 이상이 필요하다(`onFailure` 필드).
+- 판단할 수 없으면 막는다. jq가 없거나, 프로필이 깨졌거나, 훅 스크립트가 실패하면 차단한다. push 훅은 모든 Bash 호출에서 돌므로, 스크립트가 깨지면 Bash 전체가 막힌다.
 
 ### 설정: `.claude/repo-profile.json`
 
@@ -123,7 +124,7 @@ claude -p --settings <이 저장소>/plugins/agent-org/settings/web-docs.json ".
 ### 한계
 
 - Bash로 하는 파일 수정(`sed -i`, 리다이렉트)은 막지 못한다.
-- push는 명령 문자열로 판별하므로 alias나 스크립트 안의 push는 잡지 못한다. 원격 저장소의 브랜치 보호를 함께 쓴다.
+- push는 명령 문자열로 판별하므로 git alias, 스크립트 파일 안의 push, 변수로 조립한 명령은 잡지 못한다. 원격 저장소의 브랜치 보호를 함께 쓴다.
 
 ### 테스트
 

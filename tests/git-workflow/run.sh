@@ -132,9 +132,26 @@ check deny  "git push --all origin"                    "$(result "$PUSH" "$(push
 check deny  "git push --mirror"                        "$(result "$PUSH" "$(push_json "git push --mirror")")"
 check deny  "ls && git push origin master"             "$(result "$PUSH" "$(push_json "ls && git push origin master")")"
 check deny  "git -C 경로 push origin main"             "$(result "$PUSH" "$(push_json "git -C /x push origin main")")"
+# 리뷰에서 찾은 우회 형태: 브랜치 이름 뒤의 ; & ) " 와 괄호·따옴표·줄바꿈
+check deny  "git push origin HEAD:main; git status"    "$(result "$PUSH" "$(push_json "git push origin HEAD:main; git status")")"
+check deny  "git push origin main&& echo ok"           "$(result "$PUSH" "$(push_json "git push origin main&& echo ok")")"
+check deny  "(git push origin HEAD:main)"              "$(result "$PUSH" "$(push_json "(git push origin HEAD:main)")")"
+check deny  "bash -c \"git push origin main\""         "$(result "$PUSH" "$(push_json 'bash -c "git push origin main"')")"
+check deny  "git push origin \"main\""                 "$(result "$PUSH" "$(push_json 'git push origin "main"')")"
+check deny  "\$(git push origin main)"                 "$(result "$PUSH" "$(push_json '$(git push origin main)')")"
+check deny  "git push --all;"                          "$(result "$PUSH" "$(push_json "git push --all;")")"
+check deny  "줄 이음: git push \\ + 줄바꿈 + origin main" "$(result "$PUSH" "$(push_json "git push \\
+  origin main")")"
+check deny  "여러 줄: echo a + 줄바꿈 + git push origin main" "$(result "$PUSH" "$(push_json "echo a
+git push origin main")")"
+check deny  "git -C a stash push && git -C a push origin main" "$(result "$PUSH" "$(push_json "git -C a stash push && git -C a push origin main")")"
+check deny  "git --no-pager push origin main"          "$(result "$PUSH" "$(push_json "git --no-pager push origin main")")"
 check allow "git push -u origin feature/x"             "$(result "$PUSH" "$(push_json "git push -u origin feature/x")")"
 check allow "git push origin feature/main-fix"         "$(result "$PUSH" "$(push_json "git push origin feature/main-fix")")"
+check allow "git push origin feature/main-fix; ls"     "$(result "$PUSH" "$(push_json "git push origin feature/main-fix; ls")")"
 check allow "git stash push -u -m wip"                 "$(result "$PUSH" "$(push_json "git stash push -u -m wip")")"
+check allow "git -C a stash push -m wip"               "$(result "$PUSH" "$(push_json "git -C a stash push -m wip")")"
+check allow "echo \"main\" (push 없음)"                "$(result "$PUSH" "$(push_json 'echo "main"; git log')")"
 check allow "push가 없는 명령"                         "$(result "$PUSH" "$(push_json "echo main && git status")")"
 sw feature/up
 check deny  "upstream이 origin/main인 작업 브랜치에서 git push" "$(result "$PUSH" "$(push_json "git push")")"

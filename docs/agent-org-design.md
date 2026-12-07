@@ -146,7 +146,7 @@
 | 플러그인 버전 | `plugin.json`과 마켓플레이스 항목에 `version`을 두지 않는다. 커밋 SHA가 버전이 된다 | 사용자 결정. `version`을 두면 값을 바꾸기 전까지 설치한 사용자가 새 커밋을 받지 못한다(7절) |
 | 만드는 순서 | CTO 리뷰어를 먼저 만들고, 그 구조를 본떠 CCO를 추가한다 | 판정 구조를 한 번 검증한 뒤 확장한다 |
 | 레포 프로필 | 레포마다 다른 사실(기획 단위, 브랜치 규칙, 기록 위치, 환경 준비, 테스트 게이트 명령)을 한 곳에 둔다. 위치는 `<레포 루트>/.claude/repo-profile.json`, 형식은 JSON이고 플러그인마다 절을 나눈다(예: `git`). 사람이 읽는 설명은 `AGENTS.md`와의 연계를 3단계에서 검토한다 | 레포 비종속 원칙. 훅이 jq로 읽어야 해서 JSON으로 정했다(사용자 결정, 2단계) |
-| 훅이 판단할 수 없을 때 | 막는다(fail closed). jq가 없거나 프로필이 깨졌으면 차단하고 원인을 알린다 | 사용자 결정. 보호 장치가 소리 없이 꺼지는 것보다 낫다 |
+| 훅이 판단할 수 없을 때 | 막는다(fail closed). jq가 없거나 프로필이 깨졌으면 차단하고 원인을 알린다. 훅 스크립트 자체가 실패하거나 시간을 넘겨도 막도록 모든 보호 훅에 `"onFailure": "block"`을 둔다(Claude Code v2.1.295 이상) | 사용자 결정. 보호 장치가 소리 없이 꺼지는 것보다 낫다. 대가로 push 훅이 깨지면 Bash 전체가 막힌다 |
 | 작업 방식 | 첫 뼈대 이후 모든 작업은 브랜치 → PR → 사용자 머지 | 10절 |
 
 ---
@@ -199,6 +199,7 @@
 - `CLAUDE_PROJECT_DIR`은 worktree 안에서도 세션을 시작한 위치를 가리키고, 입력의 `cwd`는 worktree를 따라간다. — [hooks](https://code.claude.com/docs/en/hooks#reference-scripts-by-path)
 - 설정 파일·플러그인의 훅은 서브에이전트의 도구 호출에도 실행된다. — [hooks](https://code.claude.com/docs/en/hooks#hook-locations)
 - matcher는 `Write|Edit`처럼 `|`로 여러 도구 이름을 정확히 일치시킨다. — [hooks](https://code.claude.com/docs/en/hooks#matcher-patterns)
+- 대부분의 이벤트에서 훅이 실패하면(시작 불가, 0·2 외의 종료 코드, 시간 초과, 출력 파싱 실패) 작업은 그대로 진행된다. `"onFailure": "block"`을 두면 실패가 exit 2처럼 작업을 막는다. command 훅은 v2.1.295 이상이 필요하다. — [hooks](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)
 
 ### 플러그인
 
@@ -347,11 +348,14 @@ poke-korea의 브랜치 보호 훅을 레포 비종속으로 일반화했다. �
 | push 판별 위치 | 훅 프로세스의 현재 위치 | 입력의 `cwd` | 훅의 실행 위치는 "current directory"로만 정의되고, `CLAUDE_PROJECT_DIR`은 worktree 안에서도 시작 위치를 가리킨다 — [hooks](https://code.claude.com/docs/en/hooks#reference-scripts-by-path) |
 | push 패턴 | 이름 직접 지정, `HEAD:main` | `+main`, `refs/heads/main`, `:main`, `--delete main` 추가 | 강제 push와 원격 브랜치 삭제도 보호 브랜치를 바꾼다 |
 | 판단할 수 없을 때 | 통과 | 차단. jq가 없으면 exit 2, 프로필이 깨졌으면 deny. push 훅은 push로 보이는 명령만 막는다 | 사용자 결정. 보호 장치가 소리 없이 꺼지는 것보다 낫다 |
+| 훅 실행 실패 | 통과 (Claude Code 기본 동작) | `hooks.json`의 두 핸들러에 `"onFailure": "block"` | 기본값으로는 훅이 시작하지 못하거나, 0·2 외의 코드로 끝나거나, 시간을 넘기면 작업이 그대로 진행된다 — [hooks](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails). CTO 리뷰에서 지적됐다. push 훅은 모든 Bash 호출에서 돌므로, 스크립트가 깨지면 Bash 전체가 막힌다(사용자 확인) |
+| push 명령 경계 | 브랜치 이름 뒤에 공백·줄 끝만 인정 | 앞뒤 경계에 세미콜론·앰퍼샌드·파이프·괄호·따옴표·백틱을 넣고, 줄 이음과 줄바꿈을 펴서 판별. git 전역 옵션(`-C <경로>` 등)의 값도 건너뜀 | `git push origin HEAD:main; git status`, `(git push ...)`, `bash -c "git push ..."`, 여러 줄 명령이 통과됐다. CTO 리뷰에서 지적됐고 재현했다. 원본 poke-korea 훅에도 같은 구멍이 있다 |
 
 ### 한계
 
 - Bash로 하는 파일 수정(`sed -i`, `>` 리다이렉트 등)은 막지 못한다. 원본도 같다.
-- push 판별은 명령 문자열의 패턴으로 한다. git alias, 스크립트 안의 push, `cd 다른곳 && git push`의 위치는 정확히 판별하지 못한다. 최종 방어선은 원격의 브랜치 보호다.
+- push 판별은 명령 문자열의 패턴으로 한다. git alias, 스크립트 파일 안의 push, 변수로 조립한 명령, `cd 다른곳 && git push`의 위치는 정확히 판별하지 못한다. 최종 방어선은 원격의 브랜치 보호다.
+- `onFailure`는 Claude Code v2.1.295 이상에서만 동작한다. 그보다 낮은 버전에서 이 필드를 어떻게 처리하는지는 확인하지 못했다.
 - 보호 브랜치에 있는 동안에는 어떤 push도 막는다(태그 push 포함). 원본의 보수적인 동작을 유지했다.
 
 ---
@@ -450,6 +454,9 @@ poke-korea의 브랜치 보호 훅을 레포 비종속으로 일반화했다. �
 | 메인 세션의 Write, `--permission-mode auto` | 훅이 차단 |
 | 서브에이전트의 Write, `--permission-mode acceptEdits` | 훅이 차단 |
 | `git push origin main`, `--allowedTools "Bash(git push *)"`로 허용 | 훅이 차단. 훅의 deny가 허용 규칙보다 우선한다 |
+| 작업 브랜치 Write, 정상 훅 (`onFailure: block`) | 통과 (파일 생성) |
+| 작업 브랜치 Write, 훅을 exit 1로 고장 낸 사본 | 차단: "failed; blocking because onFailure is \"block\"" |
 
+- CTO 리뷰가 push 판별의 우회 형태 4가지와 `onFailure` 누락을 찾았다. 둘 다 재현·문서 확인 후 고쳤고, 테스트는 61건으로 늘었다.
 - `bypassPermissions`에서도 훅이 우선하는지는 확인하지 않았다. 이 모드는 격리된 환경에서만 쓰라고 하기 때문이다.
 - NotebookEdit의 입력 필드 이름(`notebook_path`)과 MultiEdit 도구가 현재도 있는지는 문서에서 확인하지 못했다. 훅은 두 경우를 모두 처리하도록 썼지만, 실제 세션에서는 확인하지 않았다.

@@ -9,6 +9,7 @@
 
 # PreToolUse 차단: permissionDecision "deny" JSON을 출력하고 끝낸다.
 # https://code.claude.com/docs/en/hooks#decision-control
+# jq가 실패해 JSON을 못 만들면 빈 출력(=허용)이 되므로, 그때는 exit 2로 막는다.
 deny() {
   jq -n --arg r "$1" '{
     hookSpecificOutput: {
@@ -16,7 +17,7 @@ deny() {
       permissionDecision: "deny",
       permissionDecisionReason: $r
     }
-  }'
+  }' || { printf '%s\n' "$1" >&2; exit 2; }
   exit 0
 }
 
