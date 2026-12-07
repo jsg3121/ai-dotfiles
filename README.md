@@ -16,6 +16,7 @@ ai-dotfiles/
 ├── .claude-plugin/marketplace.json   마켓플레이스 정의
 ├── plugins/
 │   └── agent-org/                    멀티 세션 운영 키트
+├── docs/                             설계 문서 (결정과 근거)
 └── guidelines/                       아직 플러그인으로 묶지 않은 지침
 ```
 
