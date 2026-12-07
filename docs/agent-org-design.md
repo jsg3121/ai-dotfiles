@@ -145,7 +145,8 @@
 | 웹 문서 허용 목록 | `WebSearch`와 주요 기술 문서 도메인의 `WebFetch`를 허용하는 설정 파일을 플러그인에 둔다(9절) | 사용자 결정. 무인 실행에서도 문서를 확인할 수 있게 하기 위해서다 |
 | 플러그인 버전 | `plugin.json`과 마켓플레이스 항목에 `version`을 두지 않는다. 커밋 SHA가 버전이 된다 | 사용자 결정. `version`을 두면 값을 바꾸기 전까지 설치한 사용자가 새 커밋을 받지 못한다(7절) |
 | 만드는 순서 | CTO 리뷰어를 먼저 만들고, 그 구조를 본떠 CCO를 추가한다 | 판정 구조를 한 번 검증한 뒤 확장한다 |
-| 레포 프로필 | 레포마다 다른 사실(기획 단위, 브랜치 규칙, 기록 위치, 환경 준비, 테스트 게이트 명령)을 한 곳에 둔다. 여러 도구가 함께 읽는 `AGENTS.md`와의 연계를 검토한다 | 레포 비종속 원칙 |
+| 레포 프로필 | 레포마다 다른 사실(기획 단위, 브랜치 규칙, 기록 위치, 환경 준비, 테스트 게이트 명령)을 한 곳에 둔다. 위치는 `<레포 루트>/.claude/repo-profile.json`, 형식은 JSON이고 플러그인마다 절을 나눈다(예: `git`). 사람이 읽는 설명은 `AGENTS.md`와의 연계를 3단계에서 검토한다 | 레포 비종속 원칙. 훅이 jq로 읽어야 해서 JSON으로 정했다(사용자 결정, 2단계) |
+| 훅이 판단할 수 없을 때 | 막는다(fail closed). jq가 없거나 프로필이 깨졌으면 차단하고 원인을 알린다. 훅 스크립트 자체가 실패하거나 시간을 넘겨도 막도록 모든 보호 훅에 `"onFailure": "block"`을 둔다(Claude Code v2.1.295 이상) | 사용자 결정. 보호 장치가 소리 없이 꺼지는 것보다 낫다. 대가로 push 훅이 깨지면 Bash 전체가 막힌다 |
 | 작업 방식 | 첫 뼈대 이후 모든 작업은 브랜치 → PR → 사용자 머지 | 10절 |
 
 ---
@@ -189,6 +190,16 @@
 - `--settings <파일 또는 JSON>`은 그 세션에만, 사용자·프로젝트·로컬 설정 위, managed 설정 아래에 적용된다. 여러 설정 파일의 `permissions.allow` 목록은 합쳐진다. — [settings](https://code.claude.com/docs/en/settings#settings-precedence)
 - 서브에이전트의 도구 호출은 부모 세션의 권한 규칙으로 검사된다. — [tools-reference](https://code.claude.com/docs/en/tools-reference#agent-tool-behavior)
 - 플러그인이 권한 규칙(`permissions`)을 싣고 다니는 방법은 문서에 없다.
+
+### 훅
+
+- 플러그인 훅은 `hooks/hooks.json`에 최상위 `"hooks"` 키로 감싸 등록한다. 감싸지 않으면 로드되지 않는다. `command` 안의 `${CLAUDE_PLUGIN_ROOT}`는 치환된다. — [plugins-reference](https://code.claude.com/docs/en/plugins-reference#hooks)
+- PreToolUse 입력에는 `cwd`, `tool_name`, `tool_input`이 있다. Write·Edit의 `tool_input.file_path`는 항상 절대 경로다. — [hooks](https://code.claude.com/docs/en/hooks#common-input-fields)
+- 차단은 `hookSpecificOutput.permissionDecision: "deny"` JSON을 stdout에 내고 exit 0, 또는 exit 2(stderr가 사유)로 한다. — [hooks](https://code.claude.com/docs/en/hooks#decision-control)
+- `CLAUDE_PROJECT_DIR`은 worktree 안에서도 세션을 시작한 위치를 가리키고, 입력의 `cwd`는 worktree를 따라간다. — [hooks](https://code.claude.com/docs/en/hooks#reference-scripts-by-path)
+- 설정 파일·플러그인의 훅은 서브에이전트의 도구 호출에도 실행된다. — [hooks](https://code.claude.com/docs/en/hooks#hook-locations)
+- matcher는 `Write|Edit`처럼 `|`로 여러 도구 이름을 정확히 일치시킨다. — [hooks](https://code.claude.com/docs/en/hooks#matcher-patterns)
+- 대부분의 이벤트에서 훅이 실패하면(시작 불가, 0·2 외의 종료 코드, 시간 초과, 출력 파싱 실패) 작업은 그대로 진행된다. `"onFailure": "block"`을 두면 실패가 exit 2처럼 작업을 막는다. command 훅은 v2.1.295 이상이 필요하다. — [hooks](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)
 
 ### 플러그인
 
@@ -297,6 +308,56 @@ agent-org-review-pack --base <ref> [--head <ref>] [--pr <번호>] [--doc <경로
 - 커밋된 내용만 담는다. 작업 트리에 커밋하지 않은 변경이 있으면 경고하고 manifest에 적는다.
 - 필수 의존성은 git뿐이다. gh가 없으면 PR 본문만 빠진다. macOS 기본 bash 3.2에서 동작한다.
 
+## 9-1. git-workflow 플러그인 (2단계)
+
+poke-korea의 브랜치 보호 훅을 레포 비종속으로 일반화했다. 동작의 원본은 [`plugins/git-workflow/hooks/`](../plugins/git-workflow/hooks/)이고, 테스트는 [`tests/git-workflow/run.sh`](../tests/git-workflow/run.sh)다.
+
+### 원본에서 가져온 것과 남긴 것
+
+| 원본 (poke-korea `.claude/hooks/`) | 처리 |
+| --- | --- |
+| `block-main-branch-edit.sh` | `guard-edit.sh`로 가져왔다. 보호 브랜치 목록을 프로필로 뺐다 |
+| `block-version-root-edit.sh` | `guard-edit.sh`에 합쳤다. `feature/X.Y.Z` 패턴과 예외 경로를 프로필로 뺐다 |
+| `guard-git-push.sh` | `guard-push.sh`로 가져왔다. 판별 로직은 유지하고 브랜치 목록을 프로필로 뺐다 |
+| 버전 규칙, changelog, PR 제목, `block-claude-html.sh`, 주석 검사 | 남겼다. poke-korea 전용이다 |
+
+### 레포 프로필의 `git` 절
+
+```json
+{
+  "git": {
+    "protectedBranches": ["main", "master"],
+    "integrationBranchPattern": "^feature/[0-9]+\\.[0-9]+\\.[0-9]+$",
+    "integrationEditAllowPaths": ["e2e/", "test-results/", "playwright-report/"]
+  }
+}
+```
+
+| 키 | 의미 | 없을 때 |
+| --- | --- | --- |
+| `protectedBranches` | 편집과 push를 모두 차단할 브랜치 | `["main", "master"]` |
+| `integrationBranchPattern` | 편집만 차단할 통합 브랜치의 정규식(`grep -E`) | 통합 브랜치 규칙 없음 |
+| `integrationEditAllowPaths` | 통합 브랜치에서도 편집을 허용할 경로(레포 루트 기준, 그 경로와 하위) | 없음 |
+
+### 원본과 달라진 점
+
+| 항목 | 원본 | 바꾼 것 | 이유 |
+| --- | --- | --- | --- |
+| 새 브랜치 안내 | 분기 후 `git branch --unset-upstream` | `git switch -c <이름> --no-track origin/<기본 브랜치>` | `--no-track`은 처음부터 upstream을 걸지 않는다 — [git-switch](https://git-scm.com/docs/git-switch#Documentation/git-switch.txt---no-track) |
+| 새 디렉터리에 쓰는 파일 | 디렉터리가 없으면 통과 | 존재하는 가장 가까운 상위 디렉터리로 판별 | 보호 브랜치에서 새 디렉터리를 만들어 쓰는 경우가 빠져 있었다 |
+| push 판별 위치 | 훅 프로세스의 현재 위치 | 입력의 `cwd` | 훅의 실행 위치는 "current directory"로만 정의되고, `CLAUDE_PROJECT_DIR`은 worktree 안에서도 시작 위치를 가리킨다 — [hooks](https://code.claude.com/docs/en/hooks#reference-scripts-by-path) |
+| push 패턴 | 이름 직접 지정, `HEAD:main` | `+main`, `refs/heads/main`, `:main`, `--delete main` 추가 | 강제 push와 원격 브랜치 삭제도 보호 브랜치를 바꾼다 |
+| 판단할 수 없을 때 | 통과 | 차단. jq가 없으면 exit 2, 프로필이 깨졌으면 deny. push 훅은 push로 보이는 명령만 막는다 | 사용자 결정. 보호 장치가 소리 없이 꺼지는 것보다 낫다 |
+| 훅 실행 실패 | 통과 (Claude Code 기본 동작) | `hooks.json`의 두 핸들러에 `"onFailure": "block"` | 기본값으로는 훅이 시작하지 못하거나, 0·2 외의 코드로 끝나거나, 시간을 넘기면 작업이 그대로 진행된다 — [hooks](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails). CTO 리뷰에서 지적됐다. push 훅은 모든 Bash 호출에서 돌므로, 스크립트가 깨지면 Bash 전체가 막힌다(사용자 확인) |
+| push 명령 경계 | 브랜치 이름 뒤에 공백·줄 끝만 인정 | 앞뒤 경계에 세미콜론·앰퍼샌드·파이프·괄호·따옴표·백틱을 넣고, 줄 이음과 줄바꿈을 펴서 판별. git 전역 옵션(`-C <경로>` 등)의 값도 건너뜀 | `git push origin HEAD:main; git status`, `(git push ...)`, `bash -c "git push ..."`, 여러 줄 명령이 통과됐다. CTO 리뷰에서 지적됐고 재현했다. 원본 poke-korea 훅에도 같은 구멍이 있다 |
+
+### 한계
+
+- Bash로 하는 파일 수정(`sed -i`, `>` 리다이렉트 등)은 막지 못한다. 원본도 같다.
+- push 판별은 명령 문자열의 패턴으로 한다. git alias, 스크립트 파일 안의 push, 변수로 조립한 명령, `cd 다른곳 && git push`의 위치는 정확히 판별하지 못한다. 최종 방어선은 원격의 브랜치 보호다.
+- `onFailure`는 Claude Code v2.1.295 이상에서만 동작한다. 그보다 낮은 버전에서 이 필드를 어떻게 처리하는지는 확인하지 못했다.
+- 보호 브랜치에 있는 동안에는 어떤 push도 막는다(태그 push 포함). 원본의 보수적인 동작을 유지했다.
+
 ---
 
 ## 10. 이 저장소의 작업 방식
@@ -306,7 +367,7 @@ agent-org-review-pack --base <ref> [--head <ref>] [--pr <번호>] [--doc <경로
 - 단계를 나눠 진행하고, 단계마다 확인을 받는다.
 - 기술 판단에는 공식 문서 등 근거 링크를 붙인다. 추측으로 결정하지 않는다.
 - 사용자와는 한국어로 대화한다.
-- 이 저장소에는 아직 main 보호 훅이 없다. `git-workflow` 플러그인이 만들어지기 전까지 main 직접 수정 금지는 지시문으로만 지킨다.
+- 이 저장소에는 아직 main 보호 훅을 켜지 않았다. `git-workflow` 플러그인을 이 저장소에 적용하기 전까지 main 직접 수정 금지는 지시문으로만 지킨다.
 - 이 저장소용 CLAUDE.md는 아직 없다. 필요하면 사용자 확인 후 만든다.
 
 ---
@@ -316,19 +377,21 @@ agent-org-review-pack --base <ref> [--head <ref>] [--pr <번호>] [--doc <경로
 ### 현재 상태 (2026-12-07)
 
 - 저장소 뼈대와 설계 문서는 main에 머지했다(PR #1).
-- 로드맵 1단계(CTO 리뷰어 + 검토 자료 스크립트)를 `feature/cto-reviewer` 브랜치에서 작성했고, PR로 올렸다.
+- 로드맵 1단계(CTO 리뷰어 + 검토 자료 스크립트)는 main에 머지했다(PR #2).
+- 로드맵 2단계(`git-workflow` 플러그인)를 `feature/git-workflow` 브랜치에서 작성했고, PR로 올렸다.
 
 ### 다음 할 일
 
-1. 1단계 PR 머지 (사용자)
-2. 로드맵 2단계 착수: `git-workflow` 플러그인. 구성안을 먼저 제안한다.
+1. 2단계 PR 머지 (사용자)
+2. 이 저장소에 `git-workflow` 적용 (사용자 확인 후)
+3. 로드맵 3단계 착수. 구성안을 먼저 제안한다.
 
 ### 로드맵
 
 | 순서 | 플러그인 | 작업 | 비고 |
 | --- | --- | --- | --- |
 | 1 | `agent-org` | CTO 리뷰어 + 검토 자료 스크립트 | 9절 |
-| 2 | `git-workflow` (신규) | poke-korea의 브랜치 규칙과 main 보호 훅(main 편집 차단, main push 차단, 통합 브랜치 편집 차단)을 일반화한다. 브랜치 이름 패턴 등은 레포 프로필로 뺀다 | agent-org의 worktree 스크립트가 브랜치 규칙에 기댄다. 이 저장소의 main 보호에도 바로 쓸 수 있다 |
+| 2 | `git-workflow` (신규) | poke-korea의 브랜치 규칙과 main 보호 훅(main 편집 차단, main push 차단, 통합 브랜치 편집 차단)을 일반화한다. 브랜치 이름 패턴 등은 레포 프로필로 뺀다 | 9-1절. agent-org의 worktree 스크립트가 브랜치 규칙에 기댄다. 이 저장소의 main 보호에도 바로 쓸 수 있다 |
 | 3 | `agent-org` | 공통 규약(보고 상태값, 결재 양식, 결정권 표, 재검토 상한) → 레포 프로필 양식 → 리드 역할 → 작업 세션 실행 스크립트 | 레포 프로필에는 환경 준비 항목(의존성 설치, .env, 포트, DB 격리, 테스트 게이트 명령)과 기록 위치(changelog 등)를 넣는다. 검토 자료 스크립트가 기록 위치를 읽도록 확장한다. 리드 역할에는 재검토 상한과 검토 시점별 리뷰어 모델 규칙, 무인 세션 실행 시 `settings/web-docs.json` 적용을 넣는다. 공통 규약에 근거 규칙을 옮기고, 각 지침에 넣는 방식을 정한다(3절) |
 | 4 | `qa` (신규) | poke-korea의 QA 오케스트레이터와 검사 스킬을 일반화한다. 검사 명령은 프로필에서 읽는다 | 검토 라인의 "실행 검증"을 맡는다 |
 | 5 | `agent-org` | CCO 리뷰어 | CTO 구조를 본뜬다 |
@@ -383,3 +446,17 @@ agent-org-review-pack --base <ref> [--head <ref>] [--pr <번호>] [--doc <경로
 
 - settings 파일의 허용 규칙이 서브에이전트의 호출에도 적용되는 것을 확인했다.
 - 내장 허용 목록에 어떤 도메인이 있는지는 여전히 모른다.
+
+**git-workflow 훅 (2단계, haiku, 임시 저장소의 main 브랜치)**
+
+| 경우 | 결과 |
+| --- | --- |
+| 메인 세션의 Write, `--permission-mode auto` | 훅이 차단 |
+| 서브에이전트의 Write, `--permission-mode acceptEdits` | 훅이 차단 |
+| `git push origin main`, `--allowedTools "Bash(git push *)"`로 허용 | 훅이 차단. 훅의 deny가 허용 규칙보다 우선한다 |
+| 작업 브랜치 Write, 정상 훅 (`onFailure: block`) | 통과 (파일 생성) |
+| 작업 브랜치 Write, 훅을 exit 1로 고장 낸 사본 | 차단: "failed; blocking because onFailure is \"block\"" |
+
+- CTO 리뷰가 push 판별의 우회 형태 4가지와 `onFailure` 누락을 찾았다. 둘 다 재현·문서 확인 후 고쳤고, 테스트는 61건으로 늘었다.
+- `bypassPermissions`에서도 훅이 우선하는지는 확인하지 않았다. 이 모드는 격리된 환경에서만 쓰라고 하기 때문이다.
+- NotebookEdit의 입력 필드 이름(`notebook_path`)과 MultiEdit 도구가 현재도 있는지는 문서에서 확인하지 못했다. 훅은 두 경우를 모두 처리하도록 썼지만, 실제 세션에서는 확인하지 않았다.

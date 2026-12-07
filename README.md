@@ -15,7 +15,9 @@ AI 에이전트·스킬·지침을 모아 두고, 레포마다 필요한 것만 
 ai-dotfiles/
 ├── .claude-plugin/marketplace.json   마켓플레이스 정의
 ├── plugins/
-│   └── agent-org/                    멀티 세션 운영 키트
+│   ├── agent-org/                    멀티 세션 운영 키트
+│   └── git-workflow/                 브랜치 규칙 훅
+├── tests/                            플러그인 테스트 (설치 대상 아님)
 ├── docs/                             설계 문서 (결정과 근거)
 └── guidelines/                       아직 플러그인으로 묶지 않은 지침
 ```
@@ -36,6 +38,7 @@ ai-dotfiles/
 | 플러그인 | 상태 | 설명 |
 | --- | --- | --- |
 | `agent-org` | 작성 중 | 리드 세션·작업 세션·검토 라인으로 구성한 멀티 세션 운영 키트 |
+| `git-workflow` | 작성 중 | 보호 브랜치 편집·push와 통합 브랜치 편집을 훅으로 차단하는 브랜치 규칙 키트 |
 
 ## agent-org
 
@@ -83,3 +86,48 @@ claude -p --settings <이 저장소>/plugins/agent-org/settings/web-docs.json ".
 - 항상 적용하려면 파일의 `permissions.allow` 항목을 `~/.claude/settings.json`(모든 레포) 또는 대상 레포의 `.claude/settings.json`에 옮겨 넣는다. 여러 설정 파일의 `permissions.allow`는 합쳐진다.
 - 서브에이전트는 부모 세션의 권한 규칙을 따르므로, 리드 세션에 적용하면 리뷰어에도 적용된다.
 - `github.com`, `raw.githubusercontent.com`은 누구나 내용을 올릴 수 있는 도메인이다. 이슈·릴리스 노트·의존성 소스를 확인하려고 넣었다. 원하지 않으면 빼고 쓴다.
+
+## git-workflow
+
+브랜치 규칙을 지시문이 아니라 훅으로 강제한다. 설계와 원본(poke-korea)과의 차이는 [docs/agent-org-design.md 9-1절](docs/agent-org-design.md)에 있다.
+
+| 훅 | 대상 도구 | 차단하는 것 |
+| --- | --- | --- |
+| `guard-edit.sh` | Write, Edit, MultiEdit, NotebookEdit | 보호 브랜치에서의 편집, 통합 브랜치에서의 편집(예외 경로 제외) |
+| `guard-push.sh` | Bash | 보호 브랜치로 향하는 push: 직접 지정, refspec, `--all`/`--mirror`, upstream이 보호 브랜치인 작업 브랜치, 현재 브랜치가 보호 브랜치 |
+
+- 서브에이전트의 도구 호출에도 적용된다.
+- 차단 메시지에 교정 명령이 함께 나온다. 우회하지 말고 안내대로 브랜치를 정상화한다.
+- jq와 Claude Code v2.1.295 이상이 필요하다(`onFailure` 필드).
+- 판단할 수 없으면 막는다. jq가 없거나, 프로필이 깨졌거나, 훅 스크립트가 실패하면 차단한다. push 훅은 모든 Bash 호출에서 돌므로, 스크립트가 깨지면 Bash 전체가 막힌다.
+
+### 설정: `.claude/repo-profile.json`
+
+프로필이 없으면 `main`, `master`만 보호한다. 레포마다 다르게 하려면 레포 루트의 `.claude/repo-profile.json`에 `git` 절을 둔다.
+
+```json
+{
+  "git": {
+    "protectedBranches": ["main"],
+    "integrationBranchPattern": "^feature/[0-9]+\\.[0-9]+\\.[0-9]+$",
+    "integrationEditAllowPaths": ["e2e/"]
+  }
+}
+```
+
+| 키 | 의미 | 없을 때 |
+| --- | --- | --- |
+| `protectedBranches` | 편집과 push를 모두 차단할 브랜치 | `["main", "master"]` |
+| `integrationBranchPattern` | 편집만 차단할 통합 브랜치의 정규식 | 규칙 없음 |
+| `integrationEditAllowPaths` | 통합 브랜치에서도 편집을 허용할 경로 | 없음 |
+
+### 한계
+
+- Bash로 하는 파일 수정(`sed -i`, 리다이렉트)은 막지 못한다.
+- push는 명령 문자열로 판별하므로 git alias, 스크립트 파일 안의 push, 변수로 조립한 명령은 잡지 못한다. 원격 저장소의 브랜치 보호를 함께 쓴다.
+
+### 테스트
+
+```bash
+bash tests/git-workflow/run.sh
+```

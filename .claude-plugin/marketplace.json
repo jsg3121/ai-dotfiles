@@ -9,6 +9,11 @@
       "name": "agent-org",
       "source": "./plugins/agent-org",
       "description": "리드 세션·작업 세션·검토 라인으로 구성한 멀티 세션 운영 키트"
+    },
+    {
+      "name": "git-workflow",
+      "source": "./plugins/git-workflow",
+      "description": "보호 브랜치 편집·push와 통합 브랜치 편집을 훅으로 차단하는 브랜치 규칙 키트"
     }
   ]
 }
