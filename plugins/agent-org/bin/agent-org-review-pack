@@ -123,7 +123,12 @@ if [ -n "$head" ]; then
 
   if [ ${#changed[@]} -gt 0 ]; then
     g log -n 50 --format=fuller "$merge_base" -- "${changed[@]}" > "$out/31-history.txt"
-    add_file "31-history.txt" "변경된 파일들의 이전 히스토리 (최근 50개)" "git log -n 50 --format=fuller <merge-base> -- <변경된 파일>"
+    if [ -s "$out/31-history.txt" ]; then
+      add_file "31-history.txt" "변경된 파일들의 이전 히스토리 (최근 50개)" "git log -n 50 --format=fuller <merge-base> -- <변경된 파일>"
+    else
+      rm -f "$out/31-history.txt"
+      omit "이전 히스토리" "변경된 파일에 merge-base 이전 히스토리가 없음 (모두 새 파일)"
+    fi
   else
     omit "이전 히스토리" "변경된 파일이 없음"
   fi
