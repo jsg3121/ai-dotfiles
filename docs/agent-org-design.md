@@ -143,6 +143,7 @@
 | 리뷰어 읽기 전용 강제 | **검토 자료 방식.** 리뷰어는 `Read, Grep, Glob, WebFetch, WebSearch`만 쓴다. 쓰기 도구와 Bash는 주지 않는다. 리드가 플러그인 스크립트로 git diff·log·PR 본문을 파일로 뽑아 넘긴다(9절) | 플러그인 에이전트에서는 `hooks`·`permissionMode`·`mcpServers`가 무시되어 훅으로 Bash를 제한할 수 없다. `permissions.deny`는 레포마다 설정이 필요해 이식성이 떨어진다 |
 | 근거 규칙 | 기술 판단은 실제 코드·공식 문서로 확인한 근거로만 한다. 개발 관련 지침에는 필수로 넣는다(3절) | 사용자 결정. 에이전트 자체 판단이 아닌 실제 기술 동작에 근거하기 위해서다 |
 | 웹 문서 허용 목록 | `WebSearch`와 주요 기술 문서 도메인의 `WebFetch`를 허용하는 설정 파일을 플러그인에 둔다(9절) | 사용자 결정. 무인 실행에서도 문서를 확인할 수 있게 하기 위해서다 |
+| 플러그인 버전 | `plugin.json`과 마켓플레이스 항목에 `version`을 두지 않는다. 커밋 SHA가 버전이 된다 | 사용자 결정. `version`을 두면 값을 바꾸기 전까지 설치한 사용자가 새 커밋을 받지 못한다(7절) |
 | 만드는 순서 | CTO 리뷰어를 먼저 만들고, 그 구조를 본떠 CCO를 추가한다 | 판정 구조를 한 번 검증한 뒤 확장한다 |
 | 레포 프로필 | 레포마다 다른 사실(기획 단위, 브랜치 규칙, 기록 위치, 환경 준비, 테스트 게이트 명령)을 한 곳에 둔다. 여러 도구가 함께 읽는 `AGENTS.md`와의 연계를 검토한다 | 레포 비종속 원칙 |
 | 작업 방식 | 첫 뼈대 이후 모든 작업은 브랜치 → PR → 사용자 머지 | 10절 |
@@ -199,9 +200,10 @@
 - 플러그인 에이전트는 `<플러그인>:<에이전트>` 이름으로 노출된다(예: `agent-org:cto-reviewer`). — [plugins-reference](https://code.claude.com/docs/en/plugins-reference#name)
 - 서브에이전트 모델은 호출 인자 `model` → 정의의 `model` 필드 → `CLAUDE_CODE_SUBAGENT_MODEL` → 호출한 쪽 모델 순으로 먼저 정해진 것을 쓴다. 과제 난이도로 모델을 자동 선택하는 기능은 문서에 없다. — [sub-agents](https://code.claude.com/docs/en/sub-agents#choose-a-model)
 - 에이전트 `tools`에 Bash 명령 패턴을 지정하는 방법은 문서에 없다. `disallowedTools`에 패턴을 써도 도구 전체가 제거된다.
+- `plugin.json`의 `version`을 정하면 그 값을 바꿀 때까지 설치한 사용자가 그 버전에 머문다. manifest와 마켓플레이스 항목 모두에 `version`이 없으면, Git으로 호스팅한 마켓플레이스의 상대 경로 플러그인은 설치된 디렉터리의 커밋 SHA가 버전이 된다. — [plugins-reference](https://code.claude.com/docs/en/plugins-reference#version), [loading](https://code.claude.com/docs/en/plugins/loading#how-claude-code-computes-the-version)
 - 설치 범위는 user(`~/.claude/settings.json`) / project(`.claude/settings.json`) / local(`.claude/settings.local.json`)이다. 서드파티 마켓플레이스는 자동 업데이트가 기본으로 꺼져 있다. — [install](https://code.claude.com/docs/en/plugins/install.md)
 - 로컬 테스트: `claude --plugin-dir ./plugins/<name>`으로 설치 없이 그 세션에만 플러그인을 불러온다.
-- 검증 명령: `claude plugin validate .` (마켓플레이스), `claude plugin validate ./plugins/<name>` (플러그인). LICENSE·아이콘 경고는 공식 디렉터리 등록용이라 무시한다.
+- 검증 명령: `claude plugin validate .` (마켓플레이스), `claude plugin validate ./plugins/<name>` (플러그인). LICENSE·아이콘 경고는 공식 디렉터리 등록용이라 무시한다. `version` 없음 경고는 의도한 것이다(5절 "플러그인 버전").
 
 ---
 
@@ -273,7 +275,7 @@
 | 기획 시점 | 언급 없음 | `--head`를 생략하면 diff 없이 base의 최근 히스토리만 담는다 | 기획 확정 전에는 아직 코드가 없다 |
 | 리뷰어 도구 | `Read, Grep, Glob` | `WebFetch, WebSearch`를 추가했다 | 근거 규칙(3절)을 지키려면 공식 문서를 직접 확인해야 한다. 두 도구 모두 읽기 전용이라 5절 결정의 목적(쓰기·Bash 차단)은 유지된다. 리드가 문서를 골라 넣는 방식은 그 선택 자체가 프레이밍이 되어 택하지 않았다 |
 | 근거 규칙 | 없음 | 리뷰어 정의에 "근거 규칙" 절을 추가했다. 우선순위는 레포 코드·설치된 의존성 → 그 버전의 공식 문서 → 이슈·릴리스 노트 → 블로그 순이다. 근거가 없는 판단은 반려 사유로 쓰지 않는다 | 사용자 결정(5절). 공식 문서는 보통 최신 버전 기준이라, 실제로 쓰는 버전의 코드를 1순위로 둔다 |
-| 웹 허용 목록 | 없음 | [`settings/web-docs.json`](../plugins/agent-org/settings/web-docs.json): `WebSearch`와 주요 기술 문서 도메인 61개의 `WebFetch`. `--settings`로 넘기거나 사용자·프로젝트 설정에 옮겨 넣는다 | 플러그인이 권한을 직접 적용하는 방법이 없다(7절). `github.com`, `raw.githubusercontent.com`은 누구나 내용을 올릴 수 있는 도메인이지만, 이슈·릴리스 노트·의존성 소스(근거 3순위·1순위)를 보려고 넣었다. 웹 내용 안의 지시는 따르지 않는다는 규칙을 리뷰어 정의에 두었고, 리뷰어에는 쓰기 도구가 없어 피해는 판정 왜곡까지로 제한된다 |
+| 웹 허용 목록 | 없음 | [`settings/web-docs.json`](../plugins/agent-org/settings/web-docs.json): `WebSearch`와 주요 기술 문서 도메인 61개의 `WebFetch`. `--settings`로 넘기거나 사용자·프로젝트 설정에 옮겨 넣는다 | 플러그인이 권한을 직접 적용하는 방법이 없다(7절). `github.com`, `raw.githubusercontent.com`은 누구나 내용을 올릴 수 있는 도메인이지만, 이슈·릴리스 노트·의존성 소스(근거 3순위·1순위)를 보려고 넣었다(사용자 확인). 웹 내용 안의 지시는 따르지 않는다는 규칙을 리뷰어 정의에 두었고, 리뷰어에는 쓰기 도구가 없어 피해는 판정 왜곡까지로 제한된다 |
 
 ### 검토 자료 구성
 
