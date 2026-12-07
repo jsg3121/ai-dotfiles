@@ -1,0 +1,7 @@
+{
+  "name": "git-workflow",
+  "description": "보호 브랜치 편집·push와 통합 브랜치 편집을 훅으로 차단하는 브랜치 규칙 키트",
+  "author": {
+    "name": "jsg3121"
+  }
+}
