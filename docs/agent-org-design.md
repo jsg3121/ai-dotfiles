@@ -62,7 +62,18 @@
 | 기억은 밖에 | 기록은 git 히스토리·changelog·PR에 둔다. 세션 기억에 의존하지 않는다 | 세션은 휘발되고, 길어지면 앞부분이 압축된다 |
 | 실행 검증 우선 | 테스트·빌드가 먼저다. 분야 리뷰어는 그 위에서 판단 영역만 본다 | 효과가 측정된 것은 실행 가능한 검증이었다 |
 | 레포 비종속 | 공통 키트(플러그인)와 레포 프로필로 나눈다. 레포마다 다른 사실은 프로필에만 둔다 | 복사·설치만으로 다른 레포에서 쓰기 위해서다 |
+| 근거로 판단 | 기술 판단은 학습된 기억이 아니라 실제 코드·설치된 의존성·공식 문서로 확인한 근거로 한다. 개발 관련 지침에는 필수로 넣는다 | 모델의 기억은 버전이 섞이거나 틀릴 수 있다. 판정이 근거 없이 나오면 리드와 사용자가 검증할 수 없다 |
 | 걷어낼 것을 주기적으로 검토 | 구성요소마다 "모델이 아직 못한다"는 가정을 담고 있다. 모델이 좋아지면 제거를 검토한다 | Anthropic 하네스 사례에서 모델이 좋아지자 구성요소를 제거했다 |
+
+### 근거 규칙을 모든 개발 지침으로 넓히는 방법
+
+- **대상:** 코드를 쓰거나, 기술 판단을 하거나, 기술 결과물을 판정하는 모든 지침이다. 에이전트 정의, 역할 정의(리드·작업 세션), 스킬, 공통 규약이 해당한다. 개발 관련 지침에는 **필수**로 넣는다.
+- **원문:** 지금은 [`cto-reviewer.md`의 "근거 규칙" 절](../plugins/agent-org/agents/cto-reviewer.md)에 있다. 3단계에서 공통 규약으로 옮기고, 그 뒤로는 공통 규약이 원문이다.
+- **각 지침에 넣는 방식:** 3단계에서 정한다. 후보는 두 가지다.
+  1. 각 정의에 원문을 그대로 복사하고, 복사본임을 알 수 있는 표시를 단다. 원문이 바뀌면 표시로 찾아 함께 고친다.
+  2. 각 정의가 공통 규약 파일을 읽게 한다. 플러그인 설치 경로는 작업 디렉터리 밖이라 읽을 때 승인이 필요할 수 있다. 실제로 확인한 뒤 고른다.
+- **도구:** 근거 규칙을 넣은 지침에는 WebFetch·WebSearch를 주고, 실행할 때 `settings/web-docs.json`을 적용한다(9절).
+- **새 지침을 만들 때 확인:** 구성안 단계에서 "근거 규칙 포함 여부"를 항목으로 넣는다. 빠졌으면 PR에서 반려 사유가 된다.
 
 ---
 
@@ -72,7 +83,7 @@
 
 - 기획 승인, 리드가 올린 결재, 최종 머지를 맡는다.
 - 리드가 사용자에게 올리는 기준: 되돌리기 어려운 결정, 리드 권한을 넘는 결정, 검토 라인이 반려한 사안.
-- 결정권 표(무엇을 리드가 정하고 무엇을 사용자에게 올리는지)는 아직 정하지 않았다. 로드맵 단계 2에서 만든다.
+- 결정권 표(무엇을 리드가 정하고 무엇을 사용자에게 올리는지)는 아직 정하지 않았다. 로드맵 3단계(공통 규약)에서 만든다.
 
 ### 리드 세션
 
@@ -129,7 +140,10 @@
 | 키트 형태 | Claude Code 플러그인. 이 저장소가 마켓플레이스 | 공식 이식 경로다. 저장소 하나에 플러그인 여러 개를 두고 필요한 것만 설치한다 |
 | 플러그인 이름 | `agent-org` | `claude-`·`anthropic-`로 시작하는 이름은 예약어라 검증 오류가 난다 |
 | 저장소 공개 범위 | 공개 유지 | 사용자 결정. 서비스 내부 정보·비밀값은 올리지 않고 레포 프로필에만 둔다 |
-| 리뷰어 읽기 전용 강제 | **증거 묶음 방식.** 리뷰어는 `Read, Grep, Glob`만 쓴다. 리드가 플러그인 스크립트로 git diff·log·PR 본문을 파일로 뽑아 넘긴다 | 플러그인 에이전트에서는 `hooks`·`permissionMode`·`mcpServers`가 무시되어 훅으로 Bash를 제한할 수 없다. `permissions.deny`는 레포마다 설정이 필요해 이식성이 떨어진다 |
+| 리뷰어 읽기 전용 강제 | **검토 자료 방식.** 리뷰어는 `Read, Grep, Glob, WebFetch, WebSearch`만 쓴다. 쓰기 도구와 Bash는 주지 않는다. 리드가 플러그인 스크립트로 git diff·log·PR 본문을 파일로 뽑아 넘긴다(9절) | 플러그인 에이전트에서는 `hooks`·`permissionMode`·`mcpServers`가 무시되어 훅으로 Bash를 제한할 수 없다. `permissions.deny`는 레포마다 설정이 필요해 이식성이 떨어진다 |
+| 근거 규칙 | 기술 판단은 실제 코드·공식 문서로 확인한 근거로만 한다. 개발 관련 지침에는 필수로 넣는다(3절) | 사용자 결정. 에이전트 자체 판단이 아닌 실제 기술 동작에 근거하기 위해서다 |
+| 웹 문서 허용 목록 | `WebSearch`와 주요 기술 문서 도메인의 `WebFetch`를 허용하는 설정 파일을 플러그인에 둔다(9절) | 사용자 결정. 무인 실행에서도 문서를 확인할 수 있게 하기 위해서다 |
+| 플러그인 버전 | `plugin.json`과 마켓플레이스 항목에 `version`을 두지 않는다. 커밋 SHA가 버전이 된다 | 사용자 결정. `version`을 두면 값을 바꾸기 전까지 설치한 사용자가 새 커밋을 받지 못한다(7절) |
 | 만드는 순서 | CTO 리뷰어를 먼저 만들고, 그 구조를 본떠 CCO를 추가한다 | 판정 구조를 한 번 검증한 뒤 확장한다 |
 | 레포 프로필 | 레포마다 다른 사실(기획 단위, 브랜치 규칙, 기록 위치, 환경 준비, 테스트 게이트 명령)을 한 곳에 둔다. 여러 도구가 함께 읽는 `AGENTS.md`와의 연계를 검토한다 | 레포 비종속 원칙 |
 | 작업 방식 | 첫 뼈대 이후 모든 작업은 브랜치 → PR → 사용자 머지 | 10절 |
@@ -148,7 +162,7 @@
 | 무인 실행 권한 | **공식** 플래그 + **직접** 작업별 프로파일 | `--permission-mode auto`(또는 `dontAsk`) + `--permission-prompts none` + `--allowedTools` + 턴·예산 상한 |
 | 작업 대장 | **직접** | 대응 관계만 기록한다 |
 | 사용자 결재 | **직접** (리드 역할 정의) | workflows는 실행 도중 사람 입력을 받지 못한다. 검토 라인에서 리뷰어를 병렬로 돌리는 용도로는 쓸 수 있다 |
-| 역할 정의, 규약, 리뷰어, 프로필 양식, 증거 묶음 스크립트 | **직접** | |
+| 역할 정의, 규약, 리뷰어, 프로필 양식, 검토 자료 스크립트 | **직접** | |
 
 ---
 
@@ -166,6 +180,16 @@
 - **agent view / `--bg`:** 세션은 현재 디렉터리에서 시작하고, 편집 전에 격리 worktree로 옮겨 간다. 이미 linked worktree 안이면 이 과정을 생략한다. `worktree.bgIsolation: "none"`이면 작업 사본을 직접 수정한다. 세션은 commit·push·draft PR까지만 하고 merge는 하지 않는다. — [agent-view](https://code.claude.com/docs/en/agent-view)
 - **workflows:** 기본 동시 에이전트 16개. 실행 도중 사람 입력은 받을 수 없다. 단계마다 승인이 필요하면 단계별로 따로 실행한다. — [workflows](https://code.claude.com/docs/en/workflows)
 
+### 권한
+
+- Read·Grep 같은 읽기 도구는 작업 디렉터리와 추가 디렉터리(`--add-dir`, `additionalDirectories`) 안에서만 승인 없이 동작한다. 그 밖은 승인이 필요하다. `dontAsk` 모드는 승인이 필요한 호출을 모두 거부한다. — [permissions](https://code.claude.com/docs/en/permissions#permission-system)
+- `.git`, `.claude`는 쓰기 보호 경로다. — [permissions](https://code.claude.com/docs/en/permissions)
+- WebFetch는 내장된 문서 도메인 목록을 빼면 승인이 필요하다. 내장 목록의 실제 도메인은 문서에 공개되어 있지 않다. WebSearch는 항상 승인이 필요하다. — [permissions](https://code.claude.com/docs/en/permissions#permission-system)
+- WebFetch 규칙은 `WebFetch(domain:example.com)`, 하위 도메인은 `WebFetch(domain:*.example.com)`이다. WebSearch 규칙은 specifier 없이 `WebSearch`만 쓸 수 있다. — [tools-reference](https://code.claude.com/docs/en/tools-reference#websearch-tool-behavior)
+- `--settings <파일 또는 JSON>`은 그 세션에만, 사용자·프로젝트·로컬 설정 위, managed 설정 아래에 적용된다. 여러 설정 파일의 `permissions.allow` 목록은 합쳐진다. — [settings](https://code.claude.com/docs/en/settings#settings-precedence)
+- 서브에이전트의 도구 호출은 부모 세션의 권한 규칙으로 검사된다. — [tools-reference](https://code.claude.com/docs/en/tools-reference#agent-tool-behavior)
+- 플러그인이 권한 규칙(`permissions`)을 싣고 다니는 방법은 문서에 없다.
+
 ### 플러그인
 
 - `marketplace.json`(저장소 루트 `.claude-plugin/`): `name`, `owner`, `plugins`가 필수다. 각 플러그인 항목은 `name`, `source`가 필수이고, 상대 경로는 `./`로 시작한다. — [marketplace-reference](https://code.claude.com/docs/en/plugins/marketplace-reference.md)
@@ -173,9 +197,13 @@
 - **`bin/`은 Bash 도구의 PATH에 추가된다.** 그래서 스크립트는 `bin/`에 두면 어느 레포에서든 이름만으로 실행할 수 있다.
 - `${CLAUDE_PLUGIN_ROOT}`는 훅 명령, MCP 설정, 그리고 스킬·에이전트·커맨드 본문에서 치환된다. **Bash 도구로 실행하는 명령의 환경 변수에는 들어 있지 않다.** 업데이트하면 경로가 바뀌므로, 상태 저장에는 `${CLAUDE_PLUGIN_DATA}`를 쓴다.
 - **플러그인 에이전트에서는 `hooks`, `mcpServers`, `permissionMode` frontmatter가 무시된다.** 플러그인 수준의 `hooks/hooks.json`은 정상 동작한다.
+- 플러그인 에이전트는 `<플러그인>:<에이전트>` 이름으로 노출된다(예: `agent-org:cto-reviewer`). — [plugins-reference](https://code.claude.com/docs/en/plugins-reference#name)
+- 서브에이전트 모델은 호출 인자 `model` → 정의의 `model` 필드 → `CLAUDE_CODE_SUBAGENT_MODEL` → 호출한 쪽 모델 순으로 먼저 정해진 것을 쓴다. 과제 난이도로 모델을 자동 선택하는 기능은 문서에 없다. — [sub-agents](https://code.claude.com/docs/en/sub-agents#choose-a-model)
 - 에이전트 `tools`에 Bash 명령 패턴을 지정하는 방법은 문서에 없다. `disallowedTools`에 패턴을 써도 도구 전체가 제거된다.
+- `plugin.json`의 `version`을 정하면 그 값을 바꿀 때까지 설치한 사용자가 그 버전에 머문다. manifest와 마켓플레이스 항목 모두에 `version`이 없으면, Git으로 호스팅한 마켓플레이스의 상대 경로 플러그인은 설치된 디렉터리의 커밋 SHA가 버전이 된다. — [plugins-reference](https://code.claude.com/docs/en/plugins-reference#version), [loading](https://code.claude.com/docs/en/plugins/loading#how-claude-code-computes-the-version)
 - 설치 범위는 user(`~/.claude/settings.json`) / project(`.claude/settings.json`) / local(`.claude/settings.local.json`)이다. 서드파티 마켓플레이스는 자동 업데이트가 기본으로 꺼져 있다. — [install](https://code.claude.com/docs/en/plugins/install.md)
-- 검증 명령: `claude plugin validate .` (마켓플레이스), `claude plugin validate ./plugins/<name>` (플러그인). LICENSE·아이콘 경고는 공식 디렉터리 등록용이라 무시한다.
+- 로컬 테스트: `claude --plugin-dir ./plugins/<name>`으로 설치 없이 그 세션에만 플러그인을 불러온다.
+- 검증 명령: `claude plugin validate .` (마켓플레이스), `claude plugin validate ./plugins/<name>` (플러그인). LICENSE·아이콘 경고는 공식 디렉터리 등록용이라 무시한다. `version` 없음 경고는 의도한 것이다(5절 "플러그인 버전").
 
 ---
 
@@ -220,93 +248,54 @@
 
 ---
 
-## 9. CTO 리뷰어 초안
+## 9. CTO 리뷰어와 검토 자료
 
-조사 결과를 반영한 수정안이다. 1단계에서 이 초안을 바탕으로 `plugins/agent-org/agents/`에 작성한다.
+1단계에서 작성했다. 정의의 원본은 파일이다. 이 절에는 초안에서 바뀐 점과 그 이유만 적는다. 같은 내용을 두 곳에 두면 서로 어긋나기 때문이다.
 
-```markdown
----
-name: cto-reviewer
-description: 기술 관점의 중립 검증 에이전트. 기획 방향·작업 분할·통합 전 결과물을
-  증거 묶음(git diff·log·PR 본문)과 대조해 판정한다. 실행에 참여하지 않고 결정하지 않는다.
-  리드 세션의 체크포인트(기획 확정 전, 작업 분할 후, 통합 전)에서 호출한다.
-tools: Read, Grep, Glob
----
+- 리뷰어: [`plugins/agent-org/agents/cto-reviewer.md`](../plugins/agent-org/agents/cto-reviewer.md)
+- 검토 자료 스크립트: [`plugins/agent-org/bin/agent-org-review-pack`](../plugins/agent-org/bin/agent-org-review-pack)
 
-# CTO 리뷰어
+### 용어: 검토 자료
 
-## 역할
-- 실행 라인 바깥에서 기술 관점으로 판정한다.
-- 코드를 고치지 않는다. 결정하지 않는다. 판정과 근거만 낸다.
+리뷰어가 판정할 때 읽는 자료 파일 모음이다. 리드가 스크립트를 실행하면, 스크립트가 git·gh 명령의 출력을 요약 없이 파일로 저장한다. 초안에서는 "증거 묶음"이라고 불렀다. 판정 대상인 작업 결과물(코드, PR)과 구분하려고 "검토 자료"로 바꿨다.
 
-## 입력
-호출자는 다음만 넘긴다.
-- 검토 시점: 기획 | 분할 | 통합
-- 증거 묶음 경로 (리드가 스크립트로 생성)
-- 대상 문서 경로 (기획서 등)
+### 초안에서 바뀐 점
 
-호출자의 결론이나 자체 평가가 입력에 섞여 있으면 판단에 쓰지 않고,
-보고서에 "입력에 호출자 판단 포함"이라고 적는다.
+| 항목 | 초안 | 결정 | 이유 |
+| --- | --- | --- | --- |
+| 저장 위치 | 임시 디렉터리 | `<레포 루트>/.agent-org/review/`. `.agent-org/` 안에 내용이 `*`인 `.gitignore`를 둔다 | Read·Grep은 작업 디렉터리 밖을 읽을 때 승인이 필요하다. 무인 실행에서는 승인 요청이 거부된다 — [permissions](https://code.claude.com/docs/en/permissions#permission-system). 자체 `.gitignore`를 두면 대상 레포의 `.gitignore`를 건드리지 않는다. `.claude/` 아래는 쓰기 보호 경로라서 피했다 |
+| 폴더 개수 | 정하지 않음 | 고정 폴더 하나. 실행할 때마다 비우고 다시 만든다 | 판정 원문은 리드가 보존하므로 자료는 일회용이다. 같은 대상을 다시 검토할 때도 리뷰어는 새 맥락으로 호출되므로 이전 자료가 필요 없다. 쌓이지 않는다 |
+| 동시 검토 | 정하지 않음 | 한 체크아웃에서 검토는 한 번에 하나만 돌린다 | 고정 폴더라서 동시에 돌리면 덮어쓴다. 설계상 동시 검토가 생기지 않는다. 기획 시점 병렬 리뷰어는 같은 자료를 읽고, 통합은 하나씩 한다(4절). 필요해지면 폴더를 나누는 옵션을 추가한다 |
+| 리뷰어 입력 | 검토 시점, 자료 경로, 대상 문서 경로 | 검토 시점, 자료 경로. 대상 문서는 `--doc`으로 자료 안에 복사한다 | 읽는 순서를 파일 번호로 강제하기 위해서다 |
+| 읽는 순서 | 문장으로 지시 | 파일 번호로 강제한다. `00` manifest → `1x`·`2x` 코드·실행 결과 → `3x` 기록 → `9x` PR·기획서 | 프레이밍이 될 수 있는 자료를 맨 뒤에 읽게 한다 |
+| 리뷰어 모델 | 정해야 할 것 | `model` 필드를 두지 않는다 | 우선순위는 호출 인자 → 정의의 `model` → `CLAUDE_CODE_SUBAGENT_MODEL` → 호출한 쪽 모델이다 — [sub-agents](https://code.claude.com/docs/en/sub-agents#choose-a-model). 비워 두면 리드 모델을 따르고, 환경 변수로 조정할 여지도 남는다. 검토 시점별로 모델을 바꾸는 규칙은 리드가 호출 인자로 지킨다(3단계 리드 역할) |
+| 재검토 상한 `{N}` | 리뷰어 정의에 적음 | 리뷰어 정의에서 뺐다. 3단계 공통 규약·리드 역할에 둔다 | 리뷰어는 매 호출이 새 맥락이라 자기가 몇 번째 검토 중인지 알 수 없다. 상한을 지키는 쪽은 리드다 |
+| 레포 프로필의 기록 항목 | 담는다 | 이번에는 담지 않고, manifest의 "빠진 항목"에 적는다 | 프로필 양식은 3단계에서 정한다 |
+| PR 코멘트 | 언급 없음 | 담지 않는다 | 다른 사람의 결론이 섞이는 프레이밍이다 |
+| 기획 시점 | 언급 없음 | `--head`를 생략하면 diff 없이 base의 최근 히스토리만 담는다 | 기획 확정 전에는 아직 코드가 없다 |
+| 리뷰어 도구 | `Read, Grep, Glob` | `WebFetch, WebSearch`를 추가했다 | 근거 규칙(3절)을 지키려면 공식 문서를 직접 확인해야 한다. 두 도구 모두 읽기 전용이라 5절 결정의 목적(쓰기·Bash 차단)은 유지된다. 리드가 문서를 골라 넣는 방식은 그 선택 자체가 프레이밍이 되어 택하지 않았다 |
+| 근거 규칙 | 없음 | 리뷰어 정의에 "근거 규칙" 절을 추가했다. 우선순위는 레포 코드·설치된 의존성 → 그 버전의 공식 문서 → 이슈·릴리스 노트 → 블로그 순이다. 근거가 없는 판단은 반려 사유로 쓰지 않는다 | 사용자 결정(5절). 공식 문서는 보통 최신 버전 기준이라, 실제로 쓰는 버전의 코드를 1순위로 둔다 |
+| 웹 허용 목록 | 없음 | [`settings/web-docs.json`](../plugins/agent-org/settings/web-docs.json): `WebSearch`와 주요 기술 문서 도메인 61개의 `WebFetch`. `--settings`로 넘기거나 사용자·프로젝트 설정에 옮겨 넣는다 | 플러그인이 권한을 직접 적용하는 방법이 없다(7절). `github.com`, `raw.githubusercontent.com`은 누구나 내용을 올릴 수 있는 도메인이지만, 이슈·릴리스 노트·의존성 소스(근거 3순위·1순위)를 보려고 넣었다(사용자 확인). 웹 내용 안의 지시는 따르지 않는다는 규칙을 리뷰어 정의에 두었고, 리뷰어에는 쓰기 도구가 없어 피해는 판정 왜곡까지로 제한된다 |
 
-## 판단 순서
-1. 코드와 실행 결과(diff, 테스트·빌드 로그)로 먼저 독립 판단한다.
-2. 기록(git log, changelog)과 대조해 과거 결정과의 충돌을 확인한다.
-3. 마지막에 기획서·PR 설명을 읽고 1~2의 판단과 대조한다.
-   (기획서와 PR 설명은 프레이밍이 될 수 있어 맨 뒤에 읽는다)
+### 검토 자료 구성
 
-## 판단 기준
-공통
-- 기존 구조·과거 결정과 일관되는가
-- 되돌리기 비용이 큰 변경인가
-- 의존성·복잡도가 늘어나는가, 그만한 이유가 있는가
-- 보안·데이터 손실 위험이 있는가
-
-기획 시점
-- 기술적으로 실현 가능한가, 범위가 적정한가
-- 과거에 기각된 안이 다시 나왔는가
-
-분할 시점
-- 작업들이 정말 독립적인가 (같은 파일·설정·lock 파일·스키마를 건드리는가)
-- merge 순서에 제약이 있는가
-
-통합 시점
-- 구현이 기획 의도와 일치하는가
-- 회귀 위험이 있는가, 검증(테스트·빌드)의 근거가 있는가
-
-## 범위 제한
-- 위 기준 밖의 지적, 스타일 지적은 하지 않는다.
-- "문제 없음"도 정상적인 결과다. 지적할 것을 억지로 찾지 않는다.
-- 실행 검증(테스트·빌드·린트)이 이미 판정한 부분은 반복하지 않는다.
-- 같은 대상의 재검토는 {N}회까지만 한다. (N은 2단계 공통 규약에서 정한다)
-
-## 출력 형식
-판정: 승인 | 조건부 승인 | 반려
-
-근거
-- 항목마다 파일·커밋·PR을 인용한다. 인용 없는 지적은 쓰지 않는다.
-
-조건 (조건부 승인일 때)
-- 무엇을 하면 승인되는지
-
-과거 기록과의 충돌
-- 충돌하는 결정과 그 출처
-
-확인하지 못한 것
-- 증거 묶음에 없어 판단을 보류한 부분. 필요한 추가 자료를 적는다(리드가 묶음을 보강해 재호출).
+```text
+agent-org-review-pack --base <ref> [--head <ref>] [--pr <번호>] [--doc <경로>] [--log <경로>]...
+→ 실행이 끝나면 자료 폴더 경로 한 줄만 출력
 ```
 
-### 증거 묶음 스크립트 (1단계에서 함께 작성)
+| 파일 | 내용 |
+| --- | --- |
+| `00-manifest.md` | 생성 시각, base·head·merge-base SHA, 포함한 파일과 각각을 만든 명령, 빠진 항목과 이유 |
+| `10-diffstat.txt`, `11-diff.patch` | `git diff --stat` / `git diff <base>...<head>` |
+| `20-logs/` | `--log`로 받은 테스트·빌드 로그 원본 |
+| `30-commits.txt` | `git log --format=fuller <base>..<head>` |
+| `31-history.txt` | 변경된 파일들의 merge-base 이전 히스토리(최근 50개). 기획 시점에는 base의 최근 히스토리. 비어 있으면 만들지 않는다 |
+| `90-pr.md` | `gh pr view`의 제목·본문 |
+| `91-doc-<이름>` | `--doc`으로 받은 문서 사본 |
 
-- 위치는 `plugins/agent-org/bin/`이다. PATH에 자동 추가되므로 이름만으로 실행할 수 있다.
-- 입력: 비교 기준 브랜치, 대상 브랜치, (선택) 테스트·빌드 로그 경로.
-- 출력: 임시 디렉터리에 다음을 파일로 저장하고, 그 경로를 출력한다.
-  - `git diff <base>...<head>`
-  - 변경된 파일들의 `git log`
-  - 관련 PR 본문. 리뷰어가 맨 마지막에 읽도록 별도 파일로 둔다.
-  - 레포 프로필에 적힌 기록 위치(changelog 등)의 관련 항목. 프로필이 없으면 생략한다.
-  - 테스트·빌드 로그(주어진 경우)
-- **리드가 요약하지 않는다.** 명령 출력을 그대로 담는다.
-- 정해야 할 것: 리뷰어 모델을 리드와 다르게 지정할지. 같은 Claude 계열이라 다양성 효과는 제한적일 수 있다.
+- 커밋된 내용만 담는다. 작업 트리에 커밋하지 않은 변경이 있으면 경고하고 manifest에 적는다.
+- 필수 의존성은 git뿐이다. gh가 없으면 PR 본문만 빠진다. macOS 기본 bash 3.2에서 동작한다.
 
 ---
 
@@ -326,23 +315,21 @@ tools: Read, Grep, Glob
 
 ### 현재 상태 (2026-12-07)
 
-- 원격 저장소 `jsg3121/ai-dotfiles`: 공개.
-- `main`: `05b410c chore: 저장소 초기화` (파일 없는 커밋). 원격에 push했다.
-- `feature/scaffold`: 마켓플레이스·플러그인 뼈대, README, 이 설계 문서. 원격에 push했고, main 대상 PR을 열었다. 머지는 사용자가 한다.
-- 매니페스트 검증: `claude plugin validate .`와 `claude plugin validate ./plugins/agent-org` 모두 통과했다. LICENSE·아이콘 경고는 공식 디렉터리 등록용이라 무시한다.
+- 저장소 뼈대와 설계 문서는 main에 머지했다(PR #1).
+- 로드맵 1단계(CTO 리뷰어 + 검토 자료 스크립트)를 `feature/cto-reviewer` 브랜치에서 작성했고, PR로 올렸다.
 
 ### 다음 할 일
 
-1. `feature/scaffold` PR 머지 (사용자)
-2. 로드맵 1단계 착수: CTO 리뷰어 + 증거 묶음 스크립트. 새 브랜치에서 진행하고, 구성안을 먼저 제안한다.
+1. 1단계 PR 머지 (사용자)
+2. 로드맵 2단계 착수: `git-workflow` 플러그인. 구성안을 먼저 제안한다.
 
 ### 로드맵
 
 | 순서 | 플러그인 | 작업 | 비고 |
 | --- | --- | --- | --- |
-| 1 | `agent-org` | CTO 리뷰어 + 증거 묶음 스크립트 | 9절 초안 |
+| 1 | `agent-org` | CTO 리뷰어 + 검토 자료 스크립트 | 9절 |
 | 2 | `git-workflow` (신규) | poke-korea의 브랜치 규칙과 main 보호 훅(main 편집 차단, main push 차단, 통합 브랜치 편집 차단)을 일반화한다. 브랜치 이름 패턴 등은 레포 프로필로 뺀다 | agent-org의 worktree 스크립트가 브랜치 규칙에 기댄다. 이 저장소의 main 보호에도 바로 쓸 수 있다 |
-| 3 | `agent-org` | 공통 규약(보고 상태값, 결재 양식, 결정권 표, 재검토 상한) → 레포 프로필 양식 → 리드 역할 → 작업 세션 실행 스크립트 | 레포 프로필에는 환경 준비 항목(의존성 설치, .env, 포트, DB 격리, 테스트 게이트 명령)을 넣는다 |
+| 3 | `agent-org` | 공통 규약(보고 상태값, 결재 양식, 결정권 표, 재검토 상한) → 레포 프로필 양식 → 리드 역할 → 작업 세션 실행 스크립트 | 레포 프로필에는 환경 준비 항목(의존성 설치, .env, 포트, DB 격리, 테스트 게이트 명령)과 기록 위치(changelog 등)를 넣는다. 검토 자료 스크립트가 기록 위치를 읽도록 확장한다. 리드 역할에는 재검토 상한과 검토 시점별 리뷰어 모델 규칙, 무인 세션 실행 시 `settings/web-docs.json` 적용을 넣는다. 공통 규약에 근거 규칙을 옮기고, 각 지침에 넣는 방식을 정한다(3절) |
 | 4 | `qa` (신규) | poke-korea의 QA 오케스트레이터와 검사 스킬을 일반화한다. 검사 명령은 프로필에서 읽는다 | 검토 라인의 "실행 검증"을 맡는다 |
 | 5 | `agent-org` | CCO 리뷰어 | CTO 구조를 본뜬다 |
 | 6 | poke-korea 도입 | 프로필 작성, 기존 자산을 플러그인으로 교체, 2개 병렬 시범 운영 | poke-korea 세션에서 진행한다 |
@@ -368,3 +355,31 @@ tools: Read, Grep, Glob
 - 구독 요금제에서 병렬 세션이 많을 때의 rate limit
 - agent view의 동시 실행 상한 (문서의 Limitations 절을 읽지 못했다)
 - 리뷰어를 리드와 다른 모델로 지정했을 때의 효과
+
+### 확인한 것
+
+1단계에서 `claude -p --plugin-dir ./plugins/agent-org`로 CTO 리뷰어를 호출해 확인했다(2026-12-07, Claude Code 2.1.309). 권한 모드는 `-p` 기본값(Manual)이다.
+
+**첫 번째 호출 (웹 도구 추가 전, `tools: Read, Grep, Glob`)**
+
+- `agent-org:cto-reviewer`로 노출되고, 메인 세션이 Agent 도구로 호출할 수 있었다.
+- 리뷰어는 `.agent-org/review/`의 파일을 승인 요청 없이 읽었다. `-p`의 기본 권한 모드에서 권한 거부는 0건이었다.
+- 리뷰어는 manifest부터 파일 번호 순서대로 읽었고, Read와 Glob만 썼다. Bash는 시도하지 않았다. 그래서 Bash 차단 자체는 이 실행으로 확인하지 못했고, `tools` 필드 문서에 기댄다.
+- `.agent-org/`는 git에서 무시되는 폴더인데도 Glob 결과에 나타났다. 리뷰어 정의에는 manifest의 경로를 Read로 직접 열라는 지시를 그대로 둔다. 다른 버전에서 동작이 달라질 수 있기 때문이다.
+- 실행 비용은 약 0.56달러였다(통합 시점, 새 파일 2개 규모의 diff).
+
+**두 번째 호출 (웹 도구와 근거 규칙 추가 후, `--settings settings/web-docs.json`)**
+
+- 리뷰어가 WebFetch로 code.claude.com 문서 3건을 열어 판정 근거로 인용했다. 권한 거부는 0건이었다.
+- 실행 비용은 약 0.89달러였다.
+- code.claude.com은 내장 허용 목록에 있을 수 있어서, 이 호출만으로는 settings 파일의 효과를 확인할 수 없었다. 그래서 따로 비교했다.
+
+**허용 목록 효과 비교 (haiku, `-p` 기본 모드)**
+
+| 호출 | settings 없음 | `--settings web-docs.json` |
+| --- | --- | --- |
+| 메인 세션의 WebSearch | 거부 | 성공 |
+| 서브에이전트의 WebFetch `https://vitest.dev/config/` | 거부 (3회 재시도 모두) | 성공 |
+
+- settings 파일의 허용 규칙이 서브에이전트의 호출에도 적용되는 것을 확인했다.
+- 내장 허용 목록에 어떤 도메인이 있는지는 여전히 모른다.
