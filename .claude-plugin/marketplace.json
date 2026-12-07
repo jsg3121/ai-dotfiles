@@ -1,0 +1,14 @@
+{
+  "name": "ai-dotfiles",
+  "description": "레포에 종속되지 않는 AI 에이전트·스킬·지침 모음",
+  "owner": {
+    "name": "jsg3121"
+  },
+  "plugins": [
+    {
+      "name": "agent-org",
+      "source": "./plugins/agent-org",
+      "description": "리드 세션·작업 세션·검토 라인으로 구성한 멀티 세션 운영 키트"
+    }
+  ]
+}

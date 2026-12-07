@@ -1,0 +1,8 @@
+{
+  "name": "agent-org",
+  "version": "0.1.0",
+  "description": "리드 세션·작업 세션·검토 라인으로 구성한 멀티 세션 운영 키트",
+  "author": {
+    "name": "jsg3121"
+  }
+}
