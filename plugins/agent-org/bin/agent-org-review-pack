@@ -14,22 +14,25 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 사용법:
-  agent-org-review-pack --base <ref> [--head <ref>] [--pr <번호>] [--doc <경로>] [--log <경로>]... [--checks]
+  agent-org-review-pack --base <ref> [--head <ref>] [--pr <번호>] [--doc <경로>] [--log <경로>]... [--models]
 
   --base <ref>   비교 기준 (예: main, 통합 브랜치). 필수.
   --head <ref>   검토 대상. 생략하면 diff 없이 base의 최근 히스토리만 담는다 (기획 시점).
   --pr <번호>    PR 제목·본문을 담는다. gh가 필요하다.
   --doc <경로>   기획서 등 대상 문서를 복사해 담는다.
-  --log <경로>   테스트·빌드 로그를 복사해 담는다. 여러 번 줄 수 있다.
-  --checks       레포 프로필의 review 절을 적용한다. review.checks 명령(lint·타입 체크·테스트 등)을
-                 실행해 출력과 종료 코드를 담고, review.models(관점별 모델)를 manifest에 적는다.
+  --log <경로>   다른 곳(CI 등)에서 실행한 테스트·빌드 로그를 복사해 담는다. 여러 번 줄 수 있다.
+  --models       레포 프로필의 review.models(코드 리뷰 관점별 모델)를 manifest에 적는다.
                  프로필은 base 커밋의 것을 읽는다 (검토 대상이 프로필을 고쳐도 반영되지 않는다).
-                 현재 체크아웃(HEAD)에서 실행하므로 --head는 HEAD와 같아야 한다. jq가 필요하다.
+                 base에 프로필이 있으면 jq가 필요하다.
   -h, --help     이 도움말.
 
+ref 이름이 태그·로컬 브랜치·원격 브랜치 중 둘 이상과 일치하면 거부한다
+(예: 로컬 브랜치 origin/main이 원격 추적 브랜치 origin/main을 가리는 경우). 전체 이름으로 지정한다.
+
 출력: 검토 자료 폴더의 절대 경로 한 줄 (stdout).
-종료 코드: 검사 명령이 실패해도 0이다 (실패는 manifest에 결과로 적는다). 사용법·환경 오류는 2.
-주의: diff·기록은 커밋된 내용만 담는다. 검사(--checks)는 작업 트리 기준으로 실행된다. 한 체크아웃에서 검토는 한 번에 하나만 돌린다 (폴더를 덮어쓴다).
+종료 코드: 0 성공, 2 사용법·환경 오류. 오류일 때는 이전 검토 자료를 건드리지 않는다.
+이 스크립트는 검토 대상의 코드를 실행하지 않는다 (git·gh 출력과 파일 복사만 한다).
+주의: 커밋된 내용만 담는다. 한 체크아웃에서 검토는 한 번에 하나만 돌린다 (폴더를 덮어쓴다).
 EOF
 }
 
@@ -40,7 +43,7 @@ head=""
 pr=""
 doc=""
 logs=()
-checks=""
+models=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -49,7 +52,7 @@ while [ $# -gt 0 ]; do
     --pr)   [ $# -ge 2 ] || die "--pr에 값이 없습니다";   pr="$2";   shift 2 ;;
     --doc)  [ $# -ge 2 ] || die "--doc에 값이 없습니다";  doc="$2";  shift 2 ;;
     --log)  [ $# -ge 2 ] || die "--log에 값이 없습니다";  logs+=("$2"); shift 2 ;;
-    --checks) checks="yes"; shift ;;
+    --models) models="yes"; shift ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; die "알 수 없는 인자: $1" ;;
   esac
@@ -75,49 +78,62 @@ cd "$root"
 export GIT_PAGER=cat
 g() { git -c color.ui=never -c core.quotepath=false "$@"; }
 
+# check_ambiguous <이름> <base|head>
+# 짧은 이름은 refs/<이름> → refs/tags/ → refs/heads/ → refs/remotes/ → refs/remotes/<이름>/HEAD
+# 순으로 해석되어, 같은 이름의 로컬 브랜치가 원격 추적 브랜치를 가릴 수 있다. 둘 이상 일치하면 거부한다.
+# https://git-scm.com/docs/gitrevisions#Documentation/gitrevisions.txt-refname
+check_ambiguous() {
+  local name="$1" label="$2" r hits=""
+  case "$name" in
+    HEAD|refs/*|*[!A-Za-z0-9._/-]*) return 0 ;;
+  esac
+  for r in "refs/$name" "refs/tags/$name" "refs/heads/$name" "refs/remotes/$name" "refs/remotes/$name/HEAD"; do
+    g rev-parse --verify --quiet "$r" >/dev/null 2>&1 && hits="${hits:+$hits, }$r"
+  done
+  case "$hits" in
+    *,*) die "$label '$name'이 여러 ref와 일치합니다: $hits
+전체 이름으로 지정하세요 (예: refs/remotes/origin/main)" ;;
+  esac
+}
+# 표시용 전체 ref 이름 (SHA를 직접 준 경우 등은 비어 있다)
+full_name() { g rev-parse --symbolic-full-name "$1" 2>/dev/null || true; }
+
+check_ambiguous "$base" base
 base_sha="$(g rev-parse --verify --quiet "${base}^{commit}")" || die "base를 찾을 수 없습니다: $base"
+base_full="$(full_name "$base")"
 head_sha=""
+head_full=""
 merge_base=""
 if [ -n "$head" ]; then
+  check_ambiguous "$head" head
   head_sha="$(g rev-parse --verify --quiet "${head}^{commit}")" || die "head를 찾을 수 없습니다: $head"
+  head_full="$(full_name "$head")"
+  [ "$base_sha" != "$head_sha" ] || die "base와 head가 같은 커밋입니다 ($base_sha). 검토할 변경이 없습니다"
   merge_base="$(g merge-base "$base_sha" "$head_sha")" || die "base와 head의 공통 조상이 없습니다"
 fi
 
-# --checks 사전 검사: 출력 폴더를 지우기 전에 끝낸다.
+# 관점별 모델: 출력 폴더를 지우기 전에 읽고 검증한다.
+# base 커밋의 프로필을 읽는다. 검토 대상(PR)이 프로필을 고쳐 보안 리뷰어의 모델을 낮추는 것을 막는다.
 PROFILE_PATH=".claude/repo-profile.json"
-check_names=()
-check_cmds=()
 model_rows=()
-if [ -n "$checks" ]; then
-  [ -n "$head" ] || die "--checks에는 --head가 필요합니다 (검사할 코드가 있어야 합니다)"
-  [ "$head_sha" = "$(g rev-parse HEAD)" ] \
-    || die "--checks는 현재 체크아웃에서 실행하므로 --head가 HEAD와 같아야 합니다 (head: $head_sha, HEAD: $(g rev-parse HEAD))"
-  command -v jq >/dev/null 2>&1 || die "--checks에는 jq가 필요합니다 (https://jqlang.org/download/)"
-
-  # 검사 명령은 base 커밋의 프로필에서 읽는다. 검토 대상(PR)이 프로필을 고쳐
-  # 임의 명령을 실행시키는 것을 막기 위해서다.
+model_note=""
+if [ -n "$models" ]; then
   if profile_json="$(g show "$base_sha:$PROFILE_PATH" 2>/dev/null)"; then
+    command -v jq >/dev/null 2>&1 || die "base에 $PROFILE_PATH 가 있어 jq가 필요합니다 (https://jqlang.org/download/)"
     printf '%s' "$profile_json" | jq -e '
         (.review // {}) as $r
         | ($r | type == "object")
-        and (($r.checks // []) | type == "array" and all(
-              type == "object"
-              and (.name | type == "string" and test("^[A-Za-z0-9._-]+$"))
-              and (.command | type == "string" and length > 0)))
         and (($r.models // {}) | type == "object" and (to_entries | all(
-              (.key | IN("security", "correctness", "performance", "simplicity"))
-              and (.value | IN("sonnet", "opus", "haiku", "fable")))))
+              (.key == "security" or .key == "correctness" or .key == "performance" or .key == "simplicity")
+              and (.value == "sonnet" or .value == "opus" or .value == "haiku" or .value == "fable"))))
       ' >/dev/null 2>&1 \
       || die "base($base)의 $PROFILE_PATH 에서 review 절을 읽을 수 없습니다.
-  checks: [{\"name\": \"lint\", \"command\": \"...\"}]  (name은 영문·숫자·._- 만)
   models: {\"<security|correctness|performance|simplicity>\": \"<sonnet|opus|haiku|fable>\"}"
     while IFS= read -r line; do [ -n "$line" ] && model_rows+=("$line"); done \
       < <(printf '%s' "$profile_json" | jq -r '(.review.models // {}) | to_entries[] | "\(.key)\t\(.value)"')
-    while IFS= read -r line; do check_names+=("$line"); done \
-      < <(printf '%s' "$profile_json" | jq -r '(.review.checks // [])[] | .name')
-    # 명령에 줄바꿈이 있을 수 있어 JSON 문자열로 한 줄씩 받고, 실행 직전에 푼다.
-    while IFS= read -r line; do check_cmds+=("$line"); done \
-      < <(printf '%s' "$profile_json" | jq -c '(.review.checks // [])[] | .command')
+    [ ${#model_rows[@]} -gt 0 ] || model_note="base의 $PROFILE_PATH 에 review.models가 없음"
+  else
+    model_note="base에 $PROFILE_PATH 가 없음"
   fi
 fi
 
@@ -132,13 +148,12 @@ mkdir -p "$out"
 SEP=$'\x1f'
 files=()     # 파일 SEP 내용 SEP 명령
 omitted=()   # 항목 SEP 이유
-results=()   # 이름 SEP 명령 SEP 종료 코드 SEP 출력 파일
 add_file() { files+=("$1$SEP$2$SEP$3"); }
 omit() { omitted+=("$1$SEP$2"); }
 # 표 칸 안의 |와 줄바꿈은 표를 깨므로 바꾼다.
 cell() { local v="${1//|/\\|}"; v="${v//$'\n'/ ; }"; printf '%s' "$v"; }
 
-# ① 코드와 실행 결과
+# ① 코드와 실행 결과 (실행 결과는 다른 곳에서 실행한 로그를 --log로 받은 것만)
 if [ -n "$head" ]; then
   g diff --stat "$base_sha...$head_sha" > "$out/10-diffstat.txt"
   add_file "10-diffstat.txt" "변경 파일 목록과 줄 수" "git diff --stat $base...$head"
@@ -171,36 +186,11 @@ if [ ${#abs_logs[@]} -gt 0 ]; then
   for f in "${abs_logs[@]}"; do
     name="$(printf '%02d' "$i")-$(basename "$f")"
     cp "$f" "$out/20-logs/$name"
-    add_file "20-logs/$name" "테스트·빌드 로그 원본" "cp $f"
+    add_file "20-logs/$name" "테스트·빌드 로그 원본 (검토 대상 코드가 출력한 텍스트일 수 있다)" "cp $f"
     i=$((i + 1))
   done
 else
   omit "테스트·빌드 로그" "--log가 없음"
-fi
-
-if [ -n "$checks" ]; then
-  if [ ${#check_names[@]} -gt 0 ]; then
-    mkdir -p "$out/21-checks"
-    i=0
-    while [ $i -lt ${#check_names[@]} ]; do
-      name="${check_names[$i]}"
-      cmd="$(printf '%s' "${check_cmds[$i]}" | jq -r '.')"
-      log="21-checks/$(printf '%02d' $((i + 1)))-${name}.log"
-      echo "agent-org-review-pack: 검사 실행: ${name}" >&2
-      set +e
-      (cd "$root" && bash -c "$cmd") > "$out/$log" 2>&1 < /dev/null
-      code=$?
-      set -e
-      results+=("$name$SEP${cmd//$'\n'/ ; }$SEP$code$SEP$log")
-      i=$((i + 1))
-    done
-  elif g cat-file -e "$base_sha:$PROFILE_PATH" 2>/dev/null; then
-    omit "결정적 검사" "base의 $PROFILE_PATH 에 review.checks가 없음"
-  else
-    omit "결정적 검사" "base에 $PROFILE_PATH 가 없음"
-  fi
-else
-  omit "결정적 검사" "--checks가 없음"
 fi
 
 # ② 기록
@@ -262,12 +252,12 @@ fi
 dirty=""
 if [ -n "$head" ] && [ "$head_sha" = "$(g rev-parse HEAD)" ] && [ -n "$(g status --porcelain)" ]; then
   dirty="yes"
-  echo "agent-org-review-pack: 경고: 커밋하지 않은 변경이 있습니다. diff에는 커밋된 내용만 들어가고, 검사는 작업 트리 기준으로 실행됩니다." >&2
+  echo "agent-org-review-pack: 경고: 커밋하지 않은 변경이 있습니다. 검토 자료에는 커밋된 내용만 들어갑니다." >&2
 fi
 
-# 프로필이 검토 대상에서 바뀌었으면 알린다 (검사 명령은 base 기준으로 실행했다)
+# 프로필이 검토 대상에서 바뀌었으면 알린다 (모델은 base 기준으로 적었다)
 profile_changed=""
-if [ -n "$checks" ] && [ -n "$(g diff --name-only "$base_sha...$head_sha" -- "$PROFILE_PATH")" ]; then
+if [ -n "$models" ] && [ -n "$head" ] && [ -n "$(g diff --name-only "$base_sha...$head_sha" -- "$PROFILE_PATH")" ]; then
   profile_changed="yes"
 fi
 
@@ -281,30 +271,17 @@ fi
   echo "| --- | --- |"
   echo "| 생성 시각 | $(date '+%Y-%m-%dT%H:%M:%S%z') |"
   echo "| 레포 루트 | $root |"
-  echo "| base | $base ($base_sha) |"
+  echo "| base | $base${base_full:+ → $base_full} ($base_sha) |"
   if [ -n "$head" ]; then
-    echo "| head | $head ($head_sha) |"
+    echo "| head | $head${head_full:+ → $head_full} ($head_sha) |"
     echo "| merge-base | $merge_base |"
   else
     echo "| head | 없음 (기획 시점) |"
   fi
   [ -n "$pr" ] && echo "| PR | #$pr |"
-  [ -n "$dirty" ] && echo "| 작업 트리 | 커밋하지 않은 변경 있음 (diff에 포함되지 않음, 검사에는 반영됨) |"
-  [ -n "$profile_changed" ] && echo "| 레포 프로필 | 검토 대상에서 변경됨. 검사 명령과 모델은 base의 프로필 기준으로 적용함 |"
-  if [ ${#results[@]} -gt 0 ]; then
-    echo
-    echo "## 결정적 검사 결과"
-    echo
-    echo "명령은 base 커밋의 \`$PROFILE_PATH\` 에서 읽었고, 레포 루트에서 실행했다. 종료 코드 0이 통과다."
-    echo
-    echo "| 검사 | 명령 | 종료 코드 | 출력 |"
-    echo "| --- | --- | --- | --- |"
-    for row in "${results[@]}"; do
-      IFS="$SEP" read -r n c code log <<< "$row"
-      echo "| $n | \`$(cell "$c")\` | $code | \`$log\` |"
-    done
-  fi
-  if [ -n "$checks" ]; then
+  [ -n "$dirty" ] && echo "| 작업 트리 | 커밋하지 않은 변경 있음 (자료에 포함되지 않음) |"
+  [ -n "$profile_changed" ] && echo "| 레포 프로필 | 검토 대상에서 변경됨. 모델은 base의 프로필 기준으로 적음 |"
+  if [ -n "$models" ]; then
     echo
     echo "## 관점별 모델 (레포 프로필)"
     echo
@@ -317,7 +294,7 @@ fi
         echo "| ${row%%$'\t'*} | ${row#*$'\t'} |"
       done
     else
-      echo "지정 없음 (모든 관점이 에이전트 정의의 기본값을 쓴다)"
+      echo "지정 없음 (${model_note}). 모든 관점이 에이전트 정의의 기본값을 쓴다."
     fi
   fi
   echo

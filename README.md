@@ -49,14 +49,15 @@ ai-dotfiles/
 현재 브랜치의 변경을 관점별로 나눠 리뷰한다. 사용자가 직접 실행한다(Claude가 스스로 시작하지 않는다).
 
 ```bash
-/agent-org:review                                    # base는 origin/HEAD (예: origin/main)
-/agent-org:review --base develop --pr 12
+/agent-org:review                                    # base는 origin/HEAD
+/agent-org:review --base refs/remotes/origin/develop --pr 12
 /agent-org:review --only security,correctness       # security는 빼도 항상 포함된다
 /agent-org:review --model performance=haiku,security=opus
 ```
 
-1. **결정적 검사**: 레포 프로필의 `review.checks` 명령(lint·포맷·타입 체크·테스트)을 실제로 실행하고, 출력과 종료 코드를 검토 자료에 담는다. 프로필에 없으면 추측해서 실행하지 않는다.
-2. **관점별 리뷰어**: 아래 넷을 병렬로 실행한다. 모두 읽기 전용(`Read, Grep, Glob, WebFetch, WebSearch`)이고 근거 규칙을 따른다.
+관점별 리뷰어 넷을 병렬로 실행한다. 모두 읽기 전용(`Read, Grep, Glob, WebFetch, WebSearch`)이고 근거 규칙을 따른다.
+
+**이 리뷰는 검토 대상의 코드를 실행하지 않는다.** 리뷰어는 diff와 파일을 읽기만 하므로 외부 기여자의 PR에도 쓸 수 있다. lint·포맷·타입 체크·테스트처럼 코드를 실행하는 검사는 QA(로드맵 4단계 `qa` 플러그인)의 몫이다. CI 등에서 이미 실행한 로그가 있으면 `--log`로 자료에 넣는다.
 
 | 관점 | 에이전트 | 보는 것 | 기본 모델 |
 | --- | --- | --- | --- |
@@ -66,20 +67,16 @@ ai-dotfiles/
 | 단순성 | `agent-org:review:simplicity` | 구조 비용: 불필요한 추상화·중복·쓰이지 않는 코드·재구현 | sonnet |
 
 - 결과는 관점별로 고치지 않고 보여준다. 지적마다 위치, 실패 시나리오, 근거(코드 위치·문서 URL)가 붙는다.
-- 보안 차단 지적, 결정적 검사 실패, 다른 관점의 차단 지적이 있으면 머지 권고는 "보류"다. 보안 차단 지적은 메인 세션이 사용자 확인 없이 기각하지 않는다.
+- 보안 차단 지적이나 다른 관점의 차단 지적이 있으면 머지 권고는 "보류"다. 보안 차단 지적은 메인 세션이 사용자 확인 없이 기각하지 않는다. 이 권고는 코드를 읽은 결과만 반영한다.
 - 관점별 모델은 `--model` → 프로필 `review.models` → 에이전트 기본값 순으로 정한다. 별칭(`sonnet`, `opus`, `haiku`, `fable`)만 쓸 수 있다. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`이 설정돼 있으면 모든 지정이 무시된다.
 - 리뷰 대상은 현재 체크아웃(HEAD)이다. 다른 브랜치·PR은 체크아웃한 뒤 실행한다.
+- base 이름이 여러 ref와 일치하면(예: PR 브랜치 이름이 `origin/main`이라 원격 추적 브랜치를 가림) 거부한다. 이때는 `refs/remotes/origin/main`처럼 전체 이름으로 준다. `origin/HEAD`가 없는 저장소는 `git remote set-head origin --auto`로 만들거나 `--base`를 준다.
 
 레포 프로필(`.claude/repo-profile.json`)의 `review` 절:
 
 ```json
 {
   "review": {
-    "checks": [
-      { "name": "lint", "command": "pnpm lint" },
-      { "name": "typecheck", "command": "pnpm tsc --noEmit" },
-      { "name": "test", "command": "pnpm test" }
-    ],
     "models": { "performance": "haiku" }
   }
 }
@@ -87,12 +84,9 @@ ai-dotfiles/
 
 | 키 | 형식 | 기본값 |
 | --- | --- | --- |
-| `checks` | `{ "name", "command" }` 배열. `name`은 영문·숫자·`._-`만. 명령은 레포 루트에서 `bash -c`로 실행한다 | 없음 (검사 안 함) |
 | `models` | `security`·`correctness`·`performance`·`simplicity` → `sonnet`·`opus`·`haiku`·`fable` | 없음 (에이전트 기본값) |
 
-- **프로필은 base 커밋의 것을 읽는다.** 검토 대상 PR이 프로필을 고쳐 임의 명령을 실행시키거나 보안 리뷰어의 모델을 낮추지 못하게 하기 위해서다. 그래서 PR에서 새로 추가한 검사는 머지된 뒤부터 돈다.
-- 검사 명령이 실행하는 코드(패키지 스크립트, 테스트)는 검토 대상의 것이다. 신뢰할 수 없는 외부 기여자의 PR은 격리된 환경에서 리뷰한다.
-- 검사에는 시간 제한이 없다.
+- **프로필은 base 커밋의 것을 읽는다.** 검토 대상 PR이 프로필을 고쳐 보안 리뷰어의 모델을 낮추지 못하게 하기 위해서다. 그래서 PR에서 바꾼 모델 지정은 머지된 뒤부터 적용된다.
 
 ### CTO 리뷰어 (`agent-org:cto-reviewer`)
 
@@ -117,13 +111,16 @@ agent-org-review-pack --base main --head feature/x --pr 12 --log test.log
 | `--head <ref>` | 검토 대상. 생략하면 기획 시점으로 보고 diff 없이 base 히스토리만 담는다 |
 | `--pr <번호>` | PR 제목·본문 (gh 필요) |
 | `--doc <경로>` | 기획서 등 대상 문서 |
-| `--log <경로>` | 테스트·빌드 로그. 여러 번 줄 수 있다 |
-| `--checks` | 레포 프로필의 `review` 절 적용: 검사 명령 실행, 관점별 모델 기록. `--head`가 HEAD와 같아야 하고 jq가 필요하다 |
+| `--log <경로>` | 다른 곳(CI 등)에서 실행한 테스트·빌드 로그. 여러 번 줄 수 있다 |
+| `--models` | base 커밋의 레포 프로필에서 `review.models`(코드 리뷰 관점별 모델)를 manifest에 적는다. 프로필이 있으면 jq가 필요하다 |
 
 - 자료는 `.agent-org/review/` 한 곳에 저장하고, 실행할 때마다 덮어쓴다. `.agent-org/`는 스스로 git에서 무시되므로 레포의 `.gitignore`를 고칠 필요가 없다.
-- diff·기록은 커밋된 내용만 담는다. `--checks`의 검사는 작업 트리에서 실행된다.
+- 커밋된 내용만 담는다. 검토 대상의 코드는 실행하지 않는다.
+- base·head 이름이 여러 ref(태그·로컬 브랜치·원격 브랜치)와 일치하거나, base와 head가 같은 커밋이면 거부한다. 오류일 때는 이전 자료를 지우지 않는다.
 - 한 체크아웃에서 검토는 한 번에 하나만 돌린다.
-- 테스트: `bash tests/agent-org/review-pack.sh` (임시 저장소에서 `--checks`, base 프로필 사용, 줄 번호 diff, 오류 처리를 확인한다)
+- 테스트
+  - `bash tests/agent-org/review-pack.sh`: 임시 저장소에서 base 프로필 사용, ref 해석 안전장치, 줄 번호 diff, 오류 처리를 확인한다
+  - `bash tests/agent-org/reviewers-sync.sh`: 네 리뷰어 정의의 공통 절(역할·입력·읽는 법·신뢰 경계·근거 규칙·심각도)이 같은지 확인한다. 공통 규칙을 고칠 때는 네 파일을 함께 고친다
 
 ### 웹 문서 조회 허용 (`settings/web-docs.json`)
 
