@@ -69,7 +69,9 @@
       "WebFetch(domain:www.rfc-editor.org)",
       "WebFetch(domain:owasp.org)",
       "WebFetch(domain:cheatsheetseries.owasp.org)",
-      "WebFetch(domain:nvd.nist.gov)"
+      "WebFetch(domain:nvd.nist.gov)",
+      "WebFetch(domain:cwe.mitre.org)",
+      "WebFetch(domain:osv.dev)"
     ]
   }
 }
